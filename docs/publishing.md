@@ -48,7 +48,26 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > 图标不是装饰：`plugin/icon.png`（512×512）就是插件在客户端、市场列表、Skill 详情页的脸。
 > 每上传一次带图标的版本，都得在图标区确认显示的是剑仙立绘（不是紫色方块、不是旧版图）。
 >
-> **当前状态（2026-11-20 22:50）**
+> **当前状态（2026-11-30 00:05 · v4.32.9 这一轮）**
+>
+> - **GitHub**：main `ebe353e`、tag **v4.32.9** 已推；`ci`（main 与 tag 两次）**success**。
+> - **GitHub Release**：`v4.32.9` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.9.tgz`（4.90 MB）
+>   与 `xjj.user.js`（6.08 MB）；说明取自 CHANGELOG 最新一节。**这是 npm 走不通时的正式分发口**。
+> - **npm 仍停在 4.31.2**：`publish-to-npm` workflow 第 10 步 `npm publish ./plugin --provenance` 失败；
+>   本机用 granular token（勾了 Bypass 2FA + Read and write + All packages + 7 天）直发也失败：
+>   `403 Two-factor authentication or granular access token with bypass 2fa enabled is required to publish packages`。
+> - **根因（2026-11-30 实测确认）**：该包开着「Publishing access: 要求 2FA 或 bypass token」，
+>   而**账号根本没开 2FA** —— 于是：
+>   ① 生成 token 时勾的 Bypass 2FA 在服务端不生效，发布仍被 403；
+>   ② 想改包设置 / 配 Trusted Publisher 时，npm 直接跳 `Please configure 2FA to edit this package`，
+>      根本进不去表单（网页点「Set up connection」→ 密码确认 → 被弹到 /settings/<user>/tfa）；
+>   ③ `npm trust list/github` 用同一颗 token 也是 403（账号变更类 API 对 bypass token 一律拦）。
+>   **结论：npm 这条路的唯一前置是给账号开 2FA（TOTP App 或安全密钥），没有旁路。**
+>   开完二选一：配 Trusted Publisher（一次，之后 tag 自动发）或现场建 bypass token 发一次。
+> - **清理已做**：本轮建的两颗临时 token（`xjj-publish-4329` / `xjj-trust-4329`）已在网页删除，
+>   本地 token 文件与临时 npmrc 均删除。
+>
+> **历史状态（2026-11-20 22:50）**
 >
 > - **GitHub**：main `f7ff4ae`、tag **v4.31.2** 已推（直连可用，**不用带代理**）
 >   本轮三个提交：`30217b5` locale meta 自动同步 / `f117d40` 白衣补白 / `206cc95` 法宝缩小 / `f7ff4ae` 市场图重出
