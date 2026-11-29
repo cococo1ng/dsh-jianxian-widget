@@ -1642,7 +1642,8 @@ window.__ModuleLoader__.load({
         }
         const len = (cfg.queue || []).length;
         const next = seq + 1;
-        const target = next > len - 1 ? -1 : next;
+        // 队列 n 项时 seq 要能走到 n（对应 queue[n-1]），再多一下才收起 —— 否则最后一项永远显示不到
+        const target = next > len ? -1 : next;
         setSeq(target);
         setSlash((n) => n + 1);
         if (target === 0) {
@@ -1714,7 +1715,7 @@ window.__ModuleLoader__.load({
         setDragging(true);
         wake();
         playSfx('press');
-      }, [playSfx, pos, wake]);
+      }, [flying, playSfx, pos, stopFlight, wake]);
 
       const onPointerMove = React.useCallback((event) => {
         const d = drag.current;
@@ -1963,7 +1964,7 @@ window.__ModuleLoader__.load({
           return;
         }
         advance();
-      }, [advance, cfg.texts, playSfx, react, showSpecial, startFlight]);
+      }, [advance, cfg.texts, flying, playSfx, react, showSpecial, startFlight, stopFlight]);
 
       const onKeyDown = React.useCallback((event) => {
         if (event.key === 'Enter' || event.key === ' ') {

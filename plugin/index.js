@@ -1165,7 +1165,11 @@ export function apply(ctx) {
       }))
       .sort((a, b) => b.ts - a.ts)
     if (q) {
-      items = items.filter((t) => (t.model + ' ' + t.date + ' ' + t.time + ' ' + t.amount.toFixed(2)).toLowerCase().indexOf(q) >= 0)
+      // 第三方路由那一轮的 amount 是 null（界面显示「未计价」），不能直接 toFixed
+      items = items.filter((t) => {
+        const amt = t.amount === null || t.amount === undefined ? '未计价' : t.amount.toFixed(2)
+        return (t.model + ' ' + t.date + ' ' + t.time + ' ' + amt).toLowerCase().indexOf(q) >= 0
+      })
     }
 
     // 近 6 个月（含本月）：daily 逐日 + 今天；缺月补 0，月份连续不跳
@@ -1239,9 +1243,17 @@ export function apply(ctx) {
     return led
   }
 
+  // 缓存 + 单飞：refresh=1 会把 cache 清掉，连点时多个请求会同时打到这里。
+  // 以前每次各自去请求余额接口（8 秒超时），并发一多就互相拖慢，所以共用一个 inflight。
   async function computeState() {
     const now = Date.now()
     if (cache && now - cache.at < CACHE_MS) return withLive(cache.payload)
+    if (!inflight) inflight = computePayload().finally(() => { inflight = null })
+    return withLive(await inflight)
+  }
+
+  async function computePayload() {
+    const now = Date.now()
 
     let bal = await balanceFromApiKey()
     if (!bal.ok) {
@@ -1300,7 +1312,7 @@ export function apply(ctx) {
       updatedAt: new Date(now).toISOString(),
     }
     cache = { at: now, payload }
-    return withLive(payload)
+    return payload
   }
 
   // —— 对账：跟 DSH 自己的成本计量账比（2026-11-19 加）——

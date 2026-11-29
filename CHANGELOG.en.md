@@ -3,6 +3,24 @@
 User-visible changes. Versions follow [SemVer](https://semver.org/).
 Versions before 4.19.2 are documented in the Chinese [CHANGELOG.md](CHANGELOG.md).
 
+## 4.32.10 · 2026-11-30 · Four bugs you only find by clicking: last queue item, no landing mid-flight, search crashing on "unpriced", refresh stampede
+
+- **The last queue item was never shown**: `advance()` collapsed on `next > len - 1`, so an n-item queue
+  could only reach `queue[n-2]` — item n never appeared, ever. Now `next > len`: n+1 clicks walk the whole
+  queue and the n+2nd collapses.
+- **Clicking mid-flight did not land**: `onPointerDown` / `onClick` were missing `flying` and `stopFlight`
+  in their deps, so the closure kept reading the pre-flight `false`; clicking during a flight just advanced
+  the queue. With the deps fixed, one click after the 900 ms take-off guard lands immediately.
+- **Ledger search crashed on any "unpriced" row**: third-party turns carry `amount: null`, and the search
+  string did `t.amount.toFixed(2)` → TypeError, so `/xjj/usage.json?q=` returned `{ok:false}` and the whole
+  detail list went blank. `null` now renders as the words "未计价": search works again, and typing
+  "未计价" finds exactly those turns.
+- **Refresh stamped on the balance API**: panel polling plus a manual refresh each hit the balance endpoint
+  on their own (8 s timeout) and slowed each other down. They now share a single `inflight` promise.
+- **Tests**: `test-routes` gains 6 assertions for "third-party turn + `q=` search" (the exact crash path;
+  red on the old code); new `npm run test:web` (`verify/click_flow.py`) drives a real browser to prove the
+  last queue item is reachable and a click mid-flight lands. Both were verified red against the 4.32.9 build.
+
 ## 4.32.9 · 2026-11-29 · Reconciliation is official-only on both sides; historical daily rows get their split backfilled
 
 - **Problem**: the "+/- difference" line was computed across two different bases — our archived `daily` rows

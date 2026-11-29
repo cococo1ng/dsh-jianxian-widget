@@ -1664,7 +1664,8 @@ window.__ModuleLoader__.load({
         }
         const len = (cfg.queue || []).length;
         const next = seq + 1;
-        const target = next > len - 1 ? -1 : next;
+        // 队列 n 项时 seq 要能走到 n（对应 queue[n-1]），再多一下才收起 —— 否则最后一项永远显示不到
+        const target = next > len ? -1 : next;
         setSeq(target);
         setSlash((n) => n + 1);
         if (target === 0) {
@@ -1736,7 +1737,7 @@ window.__ModuleLoader__.load({
         setDragging(true);
         wake();
         playSfx('press');
-      }, [playSfx, pos, wake]);
+      }, [flying, playSfx, pos, stopFlight, wake]);
 
       const onPointerMove = React.useCallback((event) => {
         const d = drag.current;
@@ -1985,7 +1986,7 @@ window.__ModuleLoader__.load({
           return;
         }
         advance();
-      }, [advance, cfg.texts, playSfx, react, showSpecial, startFlight]);
+      }, [advance, cfg.texts, flying, playSfx, react, showSpecial, startFlight, stopFlight]);
 
       const onKeyDown = React.useCallback((event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -2699,7 +2700,7 @@ window.__ModuleLoader__.load({
             showSpecial([{ style: { fontSize: 11.5 }, modules: [{ type: 'text', text: __xjjT('路径已复制：') + p }] }], 6000);
           })),
           Row(__xjjT('自检'), Btn(__xjjT('产物 / 构建'), () => { setMenuOpen(false); showAbout(); })),
-          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.9')),
+          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.10')),
         ];
       })();
 
@@ -3058,7 +3059,7 @@ window.__ModuleLoader__.load({
             h('span', null, __xjjT('青云剑仙')),
             h('button', { className: 'xjj-mini', onClick: () => setAboutOpen(false) }, __xjjT('关闭'))),
           h('div', { className: 'xjj-ed-body xjj-ab-body' },
-            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.9'),
+            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.10'),
             h('p', { className: 'xjj-ab-lead' }, __xjjT('常驻屏幕右下角：盯余额、记消耗，也会催你早点睡')),
             h('div', { className: 'xjj-ab-sec' }, __xjjT('<能做什么>')),
             h('div', { className: 'xjj-ab-row' },

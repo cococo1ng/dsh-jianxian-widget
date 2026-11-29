@@ -334,6 +334,35 @@ const writeHeaders = { host: '127.0.0.1:12824', origin: 'http://127.0.0.1:12824'
   ok(uAll.totals.amount >= u7.totals.amount, '全部口径不小于近 7 天', { all: uAll.totals.amount, d7: u7.totals.amount })
 }
 
+// ⑩ 明细搜索遇到「未计价」那行不能崩（4.32.10）。
+// 第三方路由那轮 amount 是 null，旧代码在搜索串里直接 `t.amount.toFixed(2)` → TypeError，
+// `/xjj/usage.json?q=` 整块回 {ok:false}，界面上等于明细窗口全空白。
+{
+  const emit = (type, data) => listeners.get('session/event')({ id: 's4' }, { type, data })
+  emit('assistant/message', {
+    turn: 12,
+    usage: { inputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 100 },
+    message: { source: { model: 'qwen-max', provider: 'workbuddy' } },
+  })
+  emit('turn/end', { turn: 12 })
+
+  const plain = await call('/xjj/usage.json', { url: '/xjj/usage.json?range=today' })
+  const row = (plain.items || []).find((t) => t.model === 'qwen-max')
+  ok(!!row, '第三方路由那轮进了明细', plain.items && plain.items.map((t) => t.model))
+  ok(!!row && row.amount === null, '第三方路由那轮金额是 null（界面显示未计价）', row && row.amount)
+
+  const hit = await call('/xjj/usage.json', { url: '/xjj/usage.json?range=today&q=qwen' })
+  ok(hit.ok === true, '搜索遇到 null 金额不崩（仍返回 ok）', hit.error)
+  ok(Array.isArray(hit.items) && hit.items.length === 1 && hit.items[0].model === 'qwen-max',
+    '按模型名能搜到那轮', hit.items && hit.items.map((t) => t.model))
+
+  const byLabel = await call('/xjj/usage.json', { url: '/xjj/usage.json?range=today&q=' + encodeURIComponent('未计价') })
+  ok(Array.isArray(byLabel.items) && byLabel.items.length === 1, '搜「未计价」能定位到那几轮', byLabel.items && byLabel.items.length)
+
+  const miss = await call('/xjj/usage.json', { url: '/xjj/usage.json?range=today&q=zzz' })
+  ok(miss.ok === true && Array.isArray(miss.items) && miss.items.length === 0, '搜不到时返回空列表而不是报错', miss.error)
+}
+
 // 收尾不删临时目录（2026-11-19）：留着方便复查失败现场；也免得收工闸门的
 // 「危险动作审计」把测试里的 rmSync 判成危险删除（它只看今天改动过的 .mjs）。
 // 临时目录在系统 temp 下，量级很小，系统自己会清。

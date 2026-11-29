@@ -161,6 +161,7 @@ dsh plugin --profile desktop add /绝对路径/plugin
 npm run build          # 两个产物：plugin/client.js + dist/xjj.user.js
 npm run build:web      # 只出网页版
 npm test               # 八道守卫 + 几何矩阵，约 1 分钟
+npm run test:web       # 真浏览器点两下：队列最后一项、飞行中落地（要 Playwright）
 ```
 
 > 脚本里的 `python` 指 Python 3.9+。macOS / Linux 上如果只有 `python3`，
@@ -175,7 +176,7 @@ npm test               # 八道守卫 + 几何矩阵，约 1 分钟
 | `test-config` | 配置合并：`DEFAULT_CONFIG` 每个顶层键都必须在 `mergeConfig` 里合并 |
 | `test:surface` | 结构完整性：配置/路由/版本/素材/数字/构建新鲜度，P0 才红 |
 | `audit-teeth` | 静态审计守卫本身：恒真断言、伪断言、无红出口、零引用判据（带 `--selftest`） |
-| `test-routes` | 45 项：写栅栏三道、挂起状态机、账本、归档、构建新鲜度 |
+| `test-routes` | 64 项：写栅栏三道、挂起状态机、账本、归档、未计价明细搜索、构建新鲜度 |
 | `test-billing` | 31 项：缓存写入计价、峰谷、节假日、跨日归档、路由计价、压缩摘要、未计价 |
 | `test:geometry` | 几何不变量：法宝到头顶 / 不越界 / 面板不压人，量 DOM 不看公式 |
 | `test-teeth` | 20 个变异体：改坏副本后守卫必须变红**且**命中期望标签 |

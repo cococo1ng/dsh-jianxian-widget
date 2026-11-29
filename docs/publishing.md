@@ -48,9 +48,12 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > 图标不是装饰：`plugin/icon.png`（512×512）就是插件在客户端、市场列表、Skill 详情页的脸。
 > 每上传一次带图标的版本，都得在图标区确认显示的是剑仙立绘（不是紫色方块、不是旧版图）。
 >
-> **当前状态（2026-11-30 00:05 · v4.32.9 这一轮）**
+> **当前状态（2026-11-30 00:35 · v4.32.10 已备好，还没推）**
 >
-> - **GitHub**：main `ebe353e`、tag **v4.32.9** 已推；`ci`（main 与 tag 两次）**success**。
+> - **v4.32.10（本地）**：四个 bug 修复（队列最后一项 / 飞行中落地 / 未计价搜索崩 / refresh 单飞），
+>   版本号与中英 CHANGELOG 已对齐，`npm test` 全绿 + 新增 `npm run test:web` 真浏览器两条。
+>   **尚未 commit / push / tag**，也没动 GitHub Release —— 这一步等确认后再走。
+> - **上一轮 v4.32.9**：main `ebe353e`、tag **v4.32.9** 已推；`ci`（main 与 tag 两次）**success**。
 > - **GitHub Release**：`v4.32.9` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.9.tgz`（4.90 MB）
 >   与 `xjj.user.js`（6.08 MB）；说明取自 CHANGELOG 最新一节。**这是 npm 走不通时的正式分发口**。
 > - **npm 仍停在 4.31.2**：`publish-to-npm` workflow 第 10 步 `npm publish ./plugin --provenance` 失败；

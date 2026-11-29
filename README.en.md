@@ -133,14 +133,15 @@ glow — instead of a disc behind the character.
 npm run build     # plugin/client.js + dist/xjj.user.js
 npm run build:web # web userscript only
 npm test          # eight guard suites, ~1 min
+npm run test:web  # two real-browser clicks: last queue item, landing mid-flight (needs Playwright)
 ```
 
 > `python` in these scripts means Python 3.9+. On macOS / Linux with only `python3`,
 > run `python3 build.py --target all`, or replace `python` with `python3` in `package.json`.
 
 Guards: copy/number consistency, i18n coverage (source + built bundle), config-merge
-coverage, structural completeness, static audit of the guards themselves, 45 route/write-fence
-assertions, 31 billing assertions, and 20 mutants that must turn the guards red.
+coverage, structural completeness, static audit of the guards themselves, 64 route/write-fence
+assertions (unpriced-ledger search included), 31 billing assertions, and 20 mutants that must turn the guards red.
 
 Real-browser smoke tests (Playwright + Chromium):
 
