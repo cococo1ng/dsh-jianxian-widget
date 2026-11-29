@@ -48,32 +48,26 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > 图标不是装饰：`plugin/icon.png`（512×512）就是插件在客户端、市场列表、Skill 详情页的脸。
 > 每上传一次带图标的版本，都得在图标区确认显示的是剑仙立绘（不是紫色方块、不是旧版图）。
 >
-> **当前状态（2026-11-30 00:55 · v4.32.10 已发 GitHub + SkillHub，npm 仍卡 2FA）**
+> **当前状态（2026-11-30 01:10 · v4.32.10 三个口都发了）**
 >
 > - **GitHub**：main `3ec38e9`、tag **v4.32.10** 已推；`ci`（main 与 tag 两次）**success**。
 > - **GitHub Release**：`v4.32.10` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.10.tgz`（5.14 MB）
->   与 `xjj.user.js`（6.37 MB）；说明取自 CHANGELOG 最新一节。**这是 npm 走不通时的正式分发口**。
+>   与 `xjj.user.js`（6.37 MB）；说明取自 CHANGELOG 最新一节。
 > - **SkillHub**：`qingyun-jianxian` 已提交更新到 **Skill 1.4.3**（对应插件 4.32.10），
 >   dashboard 卡片状态「安全审核中」—— 过审前详情页仍显示 v1.4.2，属正常。
-> - **npm 仍停在 4.31.2**：本机 `npm publish ./plugin` 直接 `ENEEDAUTH`（这台机器没有 npm 登录态）；
->   CI 的 `publish to npm`（OIDC Trusted Publishing + `--provenance`）同样 `ENEEDAUTH`
->   —— 说明 npm 侧 Trusted Publisher 没配上，而这步要账号先开 2FA 才能进设置页。
->   **只能人工**：开 2FA → 配 Trusted Publisher（或建 bypass token）→ 重跑 workflow 或本机发布。
+> - **npm**：`dsh-jianxian-widget@4.32.10` 已发，`latest` 已切到 4.32.10（01:06 UTC+8 生效）。
+>   走的是 **granular access token（勾了 Bypass 2FA + Read and write + All packages + 7 天）**，
+>   发完立刻 `npm token delete` 删掉；tgz shasum `6f38ae3b…` 与 `release/` 里那份一致。
+>   发布前踩到的坑：账号 `tfa.mode=auth-and-writes`，所以**网页登录 token 发不出去**（403 要求 OTP 或 bypass token）；
+>   `POST /-/npm/v1/tokens` 建 token 必须带**密码**，所以只能在网页 `tokens/new` 建。
+> - **下一步建议**：bypass-2FA token 从 2027-01 起被 npm 回收（页面原话：
+>   "This token will be revoked in January 2027 because it allows direct publishing without 2FA"），
+>   常态化发布应改配 **Trusted Publisher**（OIDC，CI 里打 tag 自动发，仓库不放 token）。
 > - **deepseek.stream 插件市场**：本轮没发（只发了 GitHub / npm / SkillHub）；
 >   要发跑 `scripts/ego/deepseek-plugin.mjs`（zip 已在 `_publish/`）。
-> - **npm 仍停在 4.31.2**：`publish-to-npm` workflow 第 10 步 `npm publish ./plugin --provenance` 失败；
->   本机用 granular token（勾了 Bypass 2FA + Read and write + All packages + 7 天）直发也失败：
->   `403 Two-factor authentication or granular access token with bypass 2fa enabled is required to publish packages`。
-> - **根因（2026-11-30 实测确认）**：该包开着「Publishing access: 要求 2FA 或 bypass token」，
->   而**账号根本没开 2FA** —— 于是：
->   ① 生成 token 时勾的 Bypass 2FA 在服务端不生效，发布仍被 403；
->   ② 想改包设置 / 配 Trusted Publisher 时，npm 直接跳 `Please configure 2FA to edit this package`，
->      根本进不去表单（网页点「Set up connection」→ 密码确认 → 被弹到 /settings/<user>/tfa）；
->   ③ `npm trust list/github` 用同一颗 token 也是 403（账号变更类 API 对 bypass token 一律拦）。
->   **结论：npm 这条路的唯一前置是给账号开 2FA（TOTP App 或安全密钥），没有旁路。**
->   开完二选一：配 Trusted Publisher（一次，之后 tag 自动发）或现场建 bypass token 发一次。
-> - **清理已做**：本轮建的两颗临时 token（`xjj-publish-4329` / `xjj-trust-4329`）已在网页删除，
->   本地 token 文件与临时 npmrc 均删除。
+> - **清理已做**：本轮建的 `xjj-publish-43210`（bypass token）已 `npm token delete` 删掉，
+>   临时 npmrc 与 token 文件均已删除。页面上还剩 `xjj-publish-4330`（今晚 00:19 建）和两颗
+>   `dsh-sorceress-widget-*`（2026-11-21 建）—— 都不是本次用的，待定要不要一并清。
 >
 > **历史状态（2026-11-20 22:50）**
 >
