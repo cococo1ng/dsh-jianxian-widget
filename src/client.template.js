@@ -581,11 +581,7 @@ window.__ModuleLoader__.load({
       '.xjj-model-track{height:5px;background:var(--xjj-control-border-2);border-radius:3px;overflow:hidden}',
       '.xjj-model-fill{height:100%;background:linear-gradient(90deg,#8AE7BE,#3FAF80);border-radius:3px}',
       '.xjj-list{max-height:170px;overflow-y:auto;margin:6px 0 2px;border-top:1px solid var(--xjj-control-border);padding-top:4px;scrollbar-width:thin;scrollbar-color:rgba(217,164,65,.45) transparent}',
-      '.xjj-item{display:flex;align-items:center;gap:6px;font-size:11px;padding:4px 4px;border-radius:5px;color:var(--xjj-text-2)}',
-      '.xjj-item:hover{background:rgba(217,164,65,.08)}',
-      '.xjj-item-t{color:var(--xjj-muted-2);flex:none;font-family:"Microsoft YaHei",sans-serif}',
-      '.xjj-item-m{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.xjj-item-v{flex:none;color:var(--xjj-gold-text);font-family:"Microsoft YaHei",sans-serif}',
+      // 旧的纯文字明细行（.xjj-item / -t / -m / -v）在 4.32.8 换成卡片后已无引用，整段删除
       '.xjj-empty{font-size:11px;color:var(--xjj-muted-2);padding:8px 6px;text-align:center}',
       // 与明细金额同色（var(--xjj-gold-text)），不再压透明度 —— 这行小字要跟 ¥0.09 一个颜色
       '.xjj-ret{font-size:12px;color:var(--xjj-muted);padding:6px 6px 0;line-height:1.5}',
@@ -593,10 +589,12 @@ window.__ModuleLoader__.load({
       '.xjj-recon-w{font-size:11px;color:var(--xjj-muted-2);margin-top:1px}',
       '.xjj-sess-box{margin-top:6px}',
       '.xjj-sess-h{font-size:11px;color:var(--xjj-muted-2);margin-bottom:2px}',
-      '.xjj-sess{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.6;color:var(--xjj-bub-text)}',
-      '.xjj-sess-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
-      '.xjj-sess-v{color:var(--xjj-muted);flex:none}',
-      '.xjj-ed{position:fixed;top:6vh;right:18px;width:min(420px,calc(100vw - 28px));max-height:78vh;display:flex;flex-direction:column;pointer-events:auto;background:linear-gradient(180deg,var(--xjj-ed-a),var(--xjj-ed-b));border:1px solid var(--xjj-ed-border);border-radius:11px;box-shadow:0 18px 48px rgba(0,0,0,.62),inset 0 0 0 1px rgba(255,240,205,.06);color:var(--xjj-text);z-index:40;overflow:hidden;font-size:11.5px}',
+      // 逐轮明细也走模型条那套卡片（4.32.8）：名字里塞「日期 时间 · 模型」，右边金额，
+      // 下面一条按「该轮占本屏最大一轮」比例画的绿条。容器保留滚动，只把行换成卡片。
+      '.xjj-turns{display:flex;flex-direction:column;gap:6px;padding-top:2px}',
+      '.xjj-turns .xjj-model-head{font-size:10.5px}',
+      '.xjj-turns .xjj-model-name{max-width:none;white-space:normal;line-height:1.35}',
+      '.xjj-turns .xjj-model-val{font-size:10.5px}',      '.xjj-ed{position:fixed;top:6vh;right:18px;width:min(420px,calc(100vw - 28px));max-height:78vh;display:flex;flex-direction:column;pointer-events:auto;background:linear-gradient(180deg,var(--xjj-ed-a),var(--xjj-ed-b));border:1px solid var(--xjj-ed-border);border-radius:11px;box-shadow:0 18px 48px rgba(0,0,0,.62),inset 0 0 0 1px rgba(255,240,205,.06);color:var(--xjj-text);z-index:40;overflow:hidden;font-size:11.5px}',
       '.xjj-ed-confirm{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--xjj-text-2);flex:none}',
       '.xjj-ed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--xjj-divider);font-size:12.5px;letter-spacing:1px;color:var(--xjj-text);background:linear-gradient(180deg,var(--xjj-ed-head),transparent)}',
       '.xjj-ed-body{overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;scrollbar-color:var(--xjj-control-border-4) transparent}',
@@ -721,9 +719,11 @@ window.__ModuleLoader__.load({
     }
 
     // 「最近一笔」：宿主重启后会从账本末条恢复；未计价的轮次既不是 ¥0.00，也不该显示成「没有记录」
+    // 第三方路由（4.32.6）：我们不知道别家平台的价格 —— 一律显示「未计价」，不折算、不出现 ≈
     function lastTurnText(st) {
       const lt = st && st.lastTurn;
       if (!lt) return '—';
+      if (thirdPartyTag(lt.provider)) return '未计价';
       const n = Number(lt.amount);
       if (lt.amount === null || lt.amount === undefined || !Number.isFinite(n)) return '未计价';
       return money(n);
@@ -800,6 +800,15 @@ window.__ModuleLoader__.load({
     function shortModel(v) {
       const s = String(v || '').replace(/^deepseek[-_]?/i, '').replace(/-vision-exp$/i, '');
       return s.length > 16 ? s.slice(0, 16) + '…' : s;
+    }
+
+    // 官方路由（与宿主 OFFICIAL_PROVIDERS 同口径）：不标；第三方路由返回以 @ 开头的小尾巴。
+    // 第三方那笔钱是折算的等价金额 —— 真正扣的是 WorkBuddy 之类的别家积分，不是 DSH 余额（4.32.0）。
+    const OFFICIAL_PROVIDERS = ['deepseek-official', 'deepseek-account'];
+    function thirdPartyTag(provider) {
+      const p = String(provider || '').trim();
+      if (!p) return '';
+      return OFFICIAL_PROVIDERS.indexOf(p.toLowerCase()) >= 0 ? '' : (' @' + p);
     }
 
     // —— 气泡可读性：字号下限 + 压暗的颜色提亮（2026-10-26：字太小、颜色不够亮）——
@@ -1301,6 +1310,7 @@ window.__ModuleLoader__.load({
               if (first) return; // 页面重开后先对齐基线，不补播历史泡泡
               const texts = cfg.texts || {};
               const model = String(d.model || '');
+              const pTag = thirdPartyTag(d.provider);   // 第三方路由（workbuddy 等）挂 @route 尾巴
               // amount === null = 这一轮没计价（模型不在价格表，或走的是第三方路由）。
               // 这时候不能显示 ¥0.00 —— 0 会被读成"这轮免费"，而真相是"我们不知道"。
               const unpriced = d.amount === null || d.amount === undefined;
@@ -1310,7 +1320,7 @@ window.__ModuleLoader__.load({
                   style: { fontSize: 14, fontWeight: 700 },
                   modules: [
                     { type: 'text', text: (texts.turnTitle || '本轮消耗') + '：', style: { fontSize: 14, color:'var(--xjj-bub-gold)', fontWeight: 600 } },
-                    { type: 'text', text: unpriced ? '未计价' : money3(d.amount), style: { fontSize: 12, color: unpriced ? '#C9B98F' : '#9FE7F5', fontWeight: 700, noFloor: true } },
+                    { type: 'text', text: (unpriced || pTag) ? '未计价' : money3(d.amount), style: { fontSize: 12, color: (unpriced || pTag) ? '#C9B98F' : '#9FE7F5', fontWeight: 700, noFloor: true } },
                   ],
                 },
                 {
@@ -1319,7 +1329,12 @@ window.__ModuleLoader__.load({
                 },
                 model ? {
                   style: { marginTop: 1, fontSize: 12, color:'var(--xjj-bub-dim)', fontWeight: 700, noFloor: true },
-                  modules: [{ type: 'text', text: modelLabel(model) }],
+                  modules: [{ type: 'text', text: modelLabel(model) + pTag }],
+                } : null,
+                // 第三方路由这笔钱是折算的等价金额，真扣的是别家积分 —— 不说清就会被当成 DSH 余额在掉（4.32.0）
+                pTag ? {
+                  style: { marginTop: 1, fontSize: 11, color:'var(--xjj-bub-dim)', noFloor: true },
+                  modules: [{ type: 'text', text: '耗的是{p}的积分，不扣 DSH 余额'.split('{p}').join(pTag.slice(1)) }],
                 } : null,
                 unpriced ? {
                   style: { marginTop: 1, fontSize: 11, color:'var(--xjj-bub-dim)', noFloor: true },
@@ -2018,11 +2033,15 @@ window.__ModuleLoader__.load({
 
       function moduleVars() {
         const peak = state.peak || {};
+        // 今日行（4.32.1）：只显示真扣 DSH 余额的钱（官方路由 todayUsedOfficial）。
+        // 主人定的口径：气泡「今日」= DSH 官网扣的钱，第三方路由耗的是别家积分，不算进来 ——
+        // 全第三方时就是 ¥0.00。等价金额去数据页两栏和逐笔明细看，不在气泡冒充余额消耗。
+        const offV = Number(state.todayUsedOfficial) || 0;
         return {
           v: money(state.balance), bal: money(state.balance),
-          today: money(state.todayUsed), todayRaw: Number(state.todayUsed || 0).toFixed(2),
+          today: money(offV), todayRaw: offV.toFixed(2),
       turns: String(Number(state.todayTurns) || 0),
-      avg: (Number(state.todayTurns) > 0 ? money(Number(state.todayUsed || 0) / Number(state.todayTurns)) : '—'),
+          avg: (Number(state.todayTurns) > 0 ? money(offV / Number(state.todayTurns)) : '—'),
       last: lastTurnText(state),
           label: peak.label || '—', next: peak.next || '', window: peak.window || '', cd: fmtCd(peak.nextInMs), day: state.day || '',
         };
@@ -2323,11 +2342,14 @@ window.__ModuleLoader__.load({
           return [
             Row('余额', h('b', { className: 'xjj-val' }, money(state.balance)),
               state.balanceError ? String(state.balanceError).slice(0, 18) : (state.source === 'account' ? '账号登录态' : (state.source || ''))),
-            Row('今日已用', h('b', { className: 'xjj-val' }, money(state.todayUsed)), liveHint(state)),
+            Row('今日已用', h('b', { className: 'xjj-val' }, money(Number(state.todayUsedOfficial) || 0)), liveHint(state)),
+            // 口径（4.32.6，主人定）：只显示 DSH 官网价真扣余额的钱。
+            // 第三方平台的金额我们不知道（没有它们的价表），一律不折算、不显示，≈ 那类数字整个撤掉。
             Row('今日轮数', h('b', { className: 'xjj-val' }, String(state.todayTurns || 0) + ' 轮'),
-              state.todayTurns ? ('平均 ' + money(state.todayUsed / state.todayTurns) + ' / 轮') : '还没有记录'),
+              state.todayTurns ? ('平均 ' + money((Number(state.todayUsedOfficial) || 0) / state.todayTurns) + ' / 轮') : '还没有记录'),
             Row('最近一笔', h('b', { className: 'xjj-val' }, lastTurnText(state)),
-              state.lastTurn ? ((state.lastTurn.tokens || 0) + ' tokens · ' + (state.lastTurn.model || '')) : ''),
+              state.lastTurn ? ((state.lastTurn.tokens || 0) + ' tokens · ' + (state.lastTurn.model || '')
+                + (thirdPartyTag(state.lastTurn.provider) ? (' · ' + '第三方路由，不计 DSH 余额') : '')) : ''),
             Row('告急阈值', Step('¥' + warnLow,
               () => updateCfg((n) => { n.warn = Object.assign({}, n.warn || {}, { balanceLow: Math.max(0, warnLow - 5) }); }),
               () => updateCfg((n) => { n.warn = Object.assign({}, n.warn || {}, { balanceLow: warnLow + 5 }); }))),
@@ -2425,25 +2447,46 @@ window.__ModuleLoader__.load({
             h('div', { key: 'models', className: 'xjj-models' },
               modelRows.length ? modelRows : h('div', { className: 'xjj-empty' }, usage ? '这段时间还没有消耗' : '加载中…')),
             // 按会话（4.30.0）：钱是谁花的。4.29.0 之前的明细没有会话 id，归「未归属」
+            // 4.32.7：样式与上面的模型条对齐 —— 同一个白底卡片 + 绿色渐变条，整块画面才是一体的
             (() => {
               const sess = Array.isArray(u.bySession) ? u.bySession.slice(0, 6) : [];
               if (!sess.length) return null;
-              const rows2 = sess.map((s, i) => h('div', {
-                key: 's' + i,
-                className: 'xjj-sess',
-                title: (s.name || '') + ' · ' + fmtTokens(s.tokens),
-              },
-                h('span', { className: 'xjj-sess-n' }, s.sid ? (s.name || s.sid) : '未归属'),
-                h('span', { className: 'xjj-sess-v' }, money(Number(s.amount) || 0) + ' · ' + (Number(s.turns) || 0) + ' 轮')));
+              const sessTotal = sess.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+              const maxS = Math.max(0.01, ...sess.map((s) => Number(s.amount) || 0));
+              const rows2 = sess.map((s, i) => {
+                const amt = Number(s.amount) || 0;
+                return h('div', {
+                  key: 's' + i,
+                  className: 'xjj-model',
+                  title: (s.name || '') + ' · ' + fmtTokens(s.tokens),
+                },
+                  h('div', { className: 'xjj-model-head' },
+                    h('span', { className: 'xjj-model-name' }, s.sid ? (s.name || s.sid) : '未归属'),
+                    h('span', { className: 'xjj-model-val' }, money(amt) + ' · ' + (Number(s.turns) || 0) + ' 轮')),
+                  h('div', { className: 'xjj-model-track' },
+                    h('div', { className: 'xjj-model-fill', style: { width: Math.max(2, Math.round((amt / maxS) * 100)) + '%' } })));
+              });
               return h('div', { key: 'sess', className: 'xjj-sess-box' },
-                h('div', { className: 'xjj-sess-h' }, '按会话'), rows2);
+                h('div', { className: 'xjj-sess-h' }, '按会话'),
+                h('div', { className: 'xjj-models' }, rows2));
             })(),
             h('div', { key: 'list', className: 'xjj-list' },
               items.length
-                ? items.map((t, i) => h('div', { key: 'i' + i + t.ts, className: 'xjj-item' },
-                  h('span', { className: 'xjj-item-t' }, String(t.date || '').slice(5) + ' ' + String(t.time || '')),
-                  h('span', { className: 'xjj-item-m' }, modelLabel(t.model) || '—'),
-                  h('span', { className: 'xjj-item-v' }, money(t.amount))))
+                ? (() => {
+                  const maxTurn = Math.max(0.01, ...items.map((t) => Number(t.amount) || 0));
+                  return h('div', { className: 'xjj-turns' }, items.map((t, i) => {
+                    // 第三方那几轮不给金额（4.32.6）：不知道别家价，就写「未计价」，不编 ≈
+                    const unpriced = thirdPartyTag(t.provider) || t.amount === null || t.amount === undefined;
+                    const amt = unpriced ? 0 : (Number(t.amount) || 0);
+                    return h('div', { key: 'i' + i + t.ts, className: 'xjj-model', title: t.provider ? ('provider: ' + t.provider) : undefined },
+                      h('div', { className: 'xjj-model-head' },
+                        h('span', { className: 'xjj-model-name' },
+                          String(t.date || '').slice(5) + ' ' + String(t.time || '') + ' · ' + (modelLabel(t.model) || '—') + thirdPartyTag(t.provider)),
+                        h('span', { className: 'xjj-model-val' }, unpriced ? '未计价' : money(amt))),
+                      h('div', { className: 'xjj-model-track' },
+                        h('div', { className: 'xjj-model-fill', style: { width: Math.max(2, Math.round((amt / maxTurn) * 100)) + '%' } })));
+                  }));
+                })()
                 : h('div', { className: 'xjj-empty' }, usageQ ? '没有匹配的明细' : '明细只留最近 500 条 / 90 天')),
             // 与 DSH 自己的成本账对账（2026-11-19）：只报差额与偏差最大的三天，
             // 不承诺两边数字一致 —— 两边价表口径不同，看的是跳变，不是绝对值

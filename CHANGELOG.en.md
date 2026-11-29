@@ -3,6 +3,118 @@
 User-visible changes. Versions follow [SemVer](https://semver.org/).
 Versions before 4.19.2 are documented in the Chinese [CHANGELOG.md](CHANGELOG.md).
 
+## 4.32.9 · 2026-11-29 · Reconciliation is official-only on both sides; historical daily rows get their split backfilled
+
+- **Problem**: the "+/- difference" line was computed across two different bases — our archived `daily` rows
+  only carry a grand total (third-party money included), and the DSH cost ledger also records workbuddy /
+  tencent-hub route costs at its own price table. Neither side was official-only.
+- **Fix**:
+  - `readLedger`: for legacy `daily` rows without `usedOfficial`, derive it from `byModel` — keys carrying
+    `" @route"` count as third-party, the rest as official; the state is rewritten once, only when it changed.
+  - `readCostMeter`: sum only `byProviderModel` entries whose provider starts with `deepseek`; third-party
+    routes stay out of the reconciliation. Rows without the breakdown fall back to the whole-day `cost`.
+- **Effect**: the 25-day total difference goes from −72.67 to −30.17 (DSH official 524.15 vs ours 493.99),
+  and the worst days become 11-03 +9.22 / 11-06 −4.84 / 10-31 −3.18.
+
+## 4.32.8 · 2026-11-29 · Per-turn ledger rows become the same card + green bar
+
+- The per-turn list used to be packed text rows (time / model / amount). Each turn is now a
+  `.xjj-model` card: header reads "date time · model" with the amount on the right (third-party
+  turns say "unpriced"), and a green gradient bar below scaled to the largest turn on screen.
+- The scroll container stays `.xjj-list` (max-height 170px); rows live in a `.xjj-turns` stack.
+  The old `.xjj-item / -t / -m / -v` styles have no references left and were removed.
+
+## 4.32.7 · 2026-11-29 · "By session" block now uses the same card + green bar as the model rows
+
+- The session block used to be a plain two-column text list, visually unrelated to the model bars above.
+  It now reuses `.xjj-model`: a card container, one row per session with "name + ¥amount · N turns",
+  and a green gradient bar whose width is proportional to the largest session in the list.
+  The old `.xjj-sess / -n / -v` text styles are removed.
+- The divider styling retired with it (no more underlines separating sessions).
+
+## 4.32.6 · 2026-11-29 · Never price third-party platforms: amounts are DSH official only, all ≈ removed
+
+- **Rule (owner's call)**: we only hold DSH's official price table; other platforms' prices are unknown,
+  so a third-party turn records tokens only, carries **no amount**, and is labelled "unpriced".
+  No `≈` converted figures anywhere in the UI.
+- Host: third-party turns no longer enter `todayUsed`, model groups or per-session amounts;
+  `usage.json` items expose `amount: null` for them.
+- Frontend: the data page drops the "DSH balance / third-party equivalent" rows; ledger rows, the
+  bubble's "last turn" and the per-turn cost bubble show "unpriced" for third-party routes; the
+  sub-line now reads "third-party route, no DSH balance charge".
+- Tests: §7 asserts third-party turns stay out of `todayUsed`, are counted as unpriced and stay out of
+  model groups; §16 rewritten around the unpriced caliber; §9 compares unpriced as a delta;
+  mutant M19 now mutates "third-party priced again".
+
+## 4.32.5 · 2026-11-29 · Every ledger statistic switches to the official-only figure
+
+- **Rule (owner's call)**: every spending number in the ledger counts only money actually deducted
+  from the DSH balance at official prices; other platforms' prices are never included. Balance and
+  spending sync with the official account only.
+- Host `usageView` / `computeState.history` / `reconcileView`: range totals, model bars, per-session
+  amounts, month-to-date, the 7-day bars and the DSH reconciliation now read the official amount
+  (`usedOfficial`, falling back to `used` for daily rows archived by older versions).
+- Cross-day archiving now stores `usedOfficial` / `usedEquiv`, so every past day can be read on the
+  official basis; today's figure uses the live split values.
+- Models that only ran on third-party routes drop out of the model bars (official amount is 0);
+  per-turn rows keep the `≈` marker so the third-party spend is still traceable.
+
+## 4.32.4 · 2026-11-29 · Dividers between "by session" rows in the ledger tab
+
+- Each row of the ledger tab's "by session" block now has a soft divider (`--xjj-divider-soft`),
+  4px breathing room above and below, and no line under the last row — parallel sessions no
+  longer blur into one block.
+
+## 4.32.3 · 2026-11-29 · Data page "today used" switches to the official-only figure
+
+- **Rule (owner's call)**: every "used/spent" statistic counts only money actually deducted from the
+  DSH balance at official prices; other platforms' prices are never included. Balance and spending
+  sync with the official account only.
+- The data page's "today used" row now reads `todayUsedOfficial` (¥0.00 on a fully third-party day);
+  the per-turn average under "turns today" and the bubble `{avg}` var follow the same figure.
+- The official/equiv split rows and per-turn `≈` markers stay, so the difference is still traceable;
+  the `todayUsed` grand total and reconciliation are unchanged.
+
+## 4.32.2 · 2026-11-29 · Bubble "today" now shows only real DSH balance deductions
+
+- **Rule (owner's call)**: the bubble's "today" = money actually deducted from the DSH balance at
+  official prices (`todayUsedOfficial`). Third-party routes spend another platform's credits and are
+  excluded from the bubble — a fully third-party day reads ¥0.00. Equivalent amounts remain visible
+  in the data page split rows and per-turn details; the `todayUsed` grand total and reconciliation are unchanged.
+- Custom `{today}` / `{todayRaw}` formats follow the official-only value too.
+
+## 4.32.1 · 2026-11-29 · Fix split fields polluted by historical turns + bubble "today" line now follows the split
+
+- **Symptom**: the bubble's "today ¥17.29" looked like a real DSH balance deduction while every turn today
+  ran on third-party routes (equivalent amounts); the data page's official/equiv rows read 81.29 / 34.95 —
+  far more than spent today. An early backfill revision summed the whole 90-day turn history into both
+  fields and persisted the dirty values; the old gate (re-derive only when both fields are missing) never fired.
+- **Fix**:
+  - Host: widen the self-heal gate — re-derive from today's turns when either split field is missing
+    or the two no longer add up to `todayUsed`.
+  - Frontend: the bubble's "today" line follows the split — third-party only shows `≈equiv`; both shows
+    `official + ≈equiv`; official-only keeps the plain total. Custom `{today}` / `{todayRaw}` modules included.
+  - Tests: §16 adds dirty-split self-heal assertions; the baseline is taken after readLedger's self-heal.
+
+## 4.32.0 · 2026-11-29 · "Spent today" split: real DSH balance deductions vs third-party credit equivalents
+
+- **Symptom**: the ledger's last charge read ¥8.95, but that turn ran on WorkBuddy — it spent WorkBuddy
+  credits while the DSH balance never moved. The UI made it look like your own money was going out.
+- **Fix (Option 1, grand total unchanged)**:
+  - Host: ledger turns already stored `provider`; it is now surfaced on `lastTurn`, `/xjj/turn.json` and
+    `/xjj/usage.json` items, and "spent today" is split into `todayUsedOfficial` (official route — a real
+    DSH balance deduction) + `todayUsedEquiv` (third-party routes priced at official rates — an equivalent
+    amount paid in another platform's credits). `todayUsed` keeps its meaning, so reconciliation vs the
+    DSH cost ledger is unaffected.
+  - Old ledgers without the split fields are back-filled once from today's turns by `provider`; turns with
+    no `provider` at all (older still) all count as official — same semantics as before the upgrade, no guessing.
+  - Frontend: the data page shows two extra rows under "Spent today" ("· DSH balance spent" / "· Third-party
+    equivalent ≈"); "Last charge" renders third-party turns as `≈¥8.95 @workbuddy`; the per-turn bubble adds
+    a line "Spends workbuddy credits — not your DSH balance"; ledger item rows carry the `@route` tail.
+- **Acceptance**: `test-billing.mjs` section 16 — a workbuddy turn only feeds equiv, an official turn only
+  feeds official, the two sum to the total, `turn.json`/`state.json`/`usage.json` all carry provider, and the
+  old-ledger back-fill derives correctly.
+
 ## 4.31.2 · 2026-11-20 · The talisman icon shrinks so it stops dwarfing the figure
 
 - **Symptom**: the talisman above the head read as bigger than the character — the figure looked small,

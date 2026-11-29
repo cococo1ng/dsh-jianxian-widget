@@ -479,7 +479,7 @@ export function apply(ctx) {
       }
     } catch (err) { /* 记标题失败不影响记账 */ }
   }
-  let lastTurn = { seq: 0, turn: null, amount: null, tokens: null, model: null, ts: null }
+  let lastTurn = { seq: 0, turn: null, amount: null, tokens: null, model: null, provider: null, ts: null }
   const bestKey = 'xjj:lastTurnSeq'
 
   // 账本末条 → lastTurn。跨天（末条不是今天的）返回 null：不拿昨天的冒充今天。
@@ -500,6 +500,7 @@ export function apply(ctx) {
       free: Number(last.free) || 0,
       tokens: Number.isFinite(Number(last.tokens)) ? Number(last.tokens) : null,
       model: last.model || null,
+      provider: last.provider || null,   // 第三方路由那笔要能恢复出 @路由（4.32.0）
       ts,
     }
   }
@@ -531,22 +532,30 @@ export function apply(ctx) {
       free: free,
       tokens: agg.tokens,
       model: agg.model || null,
+      provider: agg.provider || null,   // 第三方路由（workbuddy 等）标出来：这笔扣的是别家积分，不是 DSH 余额
       ts: Date.now(),
     }
     const led = readLedger()
     led.todayUsed = addMoney(Number(led.todayUsed) || 0, agg.cost)   // 真实累加，不再靠余额差
+    // 「今日已用」按扣谁的钱拆两栏（4.32.0）：官方路由 = 真扣 DSH 余额；第三方路由 = 折算等价金额，
+    // 扣的是别家（WorkBuddy 等）的积分。总额不变，对账口径不受影响。
+    const isEquiv = providerTag(agg.provider) !== ''
+    if (isEquiv) led.todayUsedEquiv = addMoney(Number(led.todayUsedEquiv) || 0, agg.cost)
+    else led.todayUsedOfficial = addMoney(Number(led.todayUsedOfficial) || 0, agg.cost)
     led.todayTurns = Number(led.todayTurns || 0) + 1
     led.todayTokens = Number(led.todayTokens || 0) + Number(agg.tokens || 0)
     if (unpriced) led.todayUnpriced = Number(led.todayUnpriced || 0) + unpriced
-    // 今日按模型的累计：跨天时整份搬进 daily，所以「全部 / 模型占比」不用回读历史明细
-    // 第三方路由在名字后面挂 " @路由"，同一模型走不同入口时金额分得开
-    const mkey = (agg.model || '未知模型') + providerTag(agg.provider)
-    const mrow = (led.todayByModel && led.todayByModel[mkey]) || { amount: 0, turns: 0, tokens: 0 }
-    led.todayByModel = led.todayByModel || {}
-    led.todayByModel[mkey] = {
-      amount: addMoney(Number(mrow.amount) || 0, agg.cost),
-      turns: Number(mrow.turns || 0) + 1,
-      tokens: Number(mrow.tokens || 0) + Number(agg.tokens || 0),
+    // 今日按模型的累计：跨天时整份搬进 daily，所以「全部 / 模型占比」不用回读历史明细。
+    // 第三方路由不进模型分组（4.32.6）：模型条只放官方消费，别家平台的金额我们不知道。
+    if (!isEquiv) {
+      const mkey = (agg.model || '未知模型')
+      const mrow = (led.todayByModel && led.todayByModel[mkey]) || { amount: 0, turns: 0, tokens: 0 }
+      led.todayByModel = led.todayByModel || {}
+      led.todayByModel[mkey] = {
+        amount: addMoney(Number(mrow.amount) || 0, agg.cost),
+        turns: Number(mrow.turns || 0) + 1,
+        tokens: Number(mrow.tokens || 0) + Number(agg.tokens || 0),
+      }
     }
     // 会话维度：账本里存 sid + 当时的会话名，「按会话」分账才不用去查会话表。
     // 历史明细没有这两列（4.29.0 之前），按「未归属」如实显示，不猜。
@@ -712,6 +721,9 @@ export function apply(ctx) {
       agg.tokens += toks
       if (model) agg.model = model
       if (provider) agg.provider = provider
+      // 第三方路由（workbuddy / qoder …）的价格我们不知道 —— 一律不猜价（4.32.6，主人定）：
+      // 只记 token，金额留空，账本里标「未计价」。拿官方价折算出来的 ≈ 金额是编的，不能当账。
+      if (providerTag(provider) !== '') { agg.unpriced = (agg.unpriced || 0) + 1; return }
       // 价表里没有的模型：只记 token，不猜钱。账本里这一轮标成"未计价"
       if (!price) { agg.unpriced = (agg.unpriced || 0) + 1; return }
       // 免费额度：钱是 0，但要留个记号，明细里才不会看起来像"记漏了"
@@ -855,6 +867,8 @@ export function apply(ctx) {
       startBalance: null,
       lastBalance: null,
       todayUsed: 0,
+      todayUsedOfficial: 0,   // 今日已用中真正扣 DSH 余额的部分（官方路由）
+      todayUsedEquiv: 0,      // 今日已用中第三方路由的折算等价金额（扣的是别家积分）
       todayUsedByBalance: 0,
       todayTurns: 0,
       todayTokens: 0,
@@ -864,10 +878,52 @@ export function apply(ctx) {
       turnSeq: numOrNull(raw.turnSeq) || 0,
       daily,
     }
+    // 历史 daily 行的官方/等价拆分回填（4.32.9）：4.32.6 之前归档的行只有总额，
+    // 但 byModel 的键里带 " @路由" 尾巴 —— 据此能一次性把官方金额拆出来，不用猜。
+    let dailyPatched = false
+    for (const d of Object.keys(daily)) {
+      const row = daily[d]
+      if (!row || typeof row !== 'object') continue
+      if (numOrNull(row.usedOfficial) !== null) continue
+      const bm = (row.byModel && typeof row.byModel === 'object') ? row.byModel : null
+      if (!bm || !Object.keys(bm).length) continue
+      let off = 0
+      let eqv = 0
+      for (const k of Object.keys(bm)) {
+        const amt = Number((bm[k] || {}).amount) || 0
+        if (String(k).indexOf(' @') >= 0) eqv = addMoney(eqv, amt)
+        else off = addMoney(off, amt)
+      }
+      row.usedOfficial = off
+      row.usedEquiv = eqv
+      dailyPatched = true
+    }
     if (raw.date === today) {
       out.startBalance = numOrNull(raw.startBalance)
       out.lastBalance = numOrNull(raw.lastBalance)
       out.todayUsed = numOrNull(raw.todayUsed) || 0
+      // 4.32.0 拆分官方/等价两栏。老账本没有这两个字段：用今天明细里的 provider 倒推一次；
+      // 明细也没标 provider 的（更早的），全归官方 —— 与升级前的口径一致，不猜。
+      // 注意：turns 里存着最长 90 天的明细，倒推必须只挑今天的，不然会把历史都算进「今日」。
+      let official = numOrNull(raw.todayUsedOfficial)
+      let equiv = numOrNull(raw.todayUsedEquiv)
+      // 自愈（4.32.1）：任一栏缺失、或两栏合计对不上 todayUsed，都视为脏数据重推。
+      // 实测踩过：早期倒推版本没按天过滤，把 turns 里 90 天历史全算进了两栏并写死落盘；
+      // 脏值非空导致只在缺字段时才重推的旧闸门永远不触发，数据页两栏一直显示错数。
+      const usedTotal = numOrNull(raw.todayUsed) || 0
+      const splitBroken = official === null || equiv === null ||
+        Math.abs(addMoney(official || 0, equiv || 0) - usedTotal) > 1e-6
+      if (splitBroken) {
+        official = 0; equiv = 0
+        for (const t of (out.turns = Array.isArray(raw.turns) ? raw.turns : [])) {
+          if (!t || dayOfTs(t.ts) !== today) continue
+          const amt = Number(t.amount) || 0
+          if (providerTag(t.provider) !== '') equiv = addMoney(equiv, amt)
+          else official = addMoney(official, amt)
+        }
+      }
+      out.todayUsedOfficial = official || 0
+      out.todayUsedEquiv = equiv || 0
       // 老账本没有对照字段时，退回旧口径（余额差），保证升级后数字不断档
       out.todayUsedByBalance = numOrNull(raw.todayUsedByBalance) ?? (numOrNull(raw.todayUsed) || 0)
       out.todayTurns = numOrNull(raw.todayTurns) || 0
@@ -898,6 +954,9 @@ export function apply(ctx) {
       }
       daily[raw.date] = {
         used: numOrNull(raw.todayUsed) || 0,
+        // 拆分归档（4.32.5）：官方 / 等价分开存，历史「已用」也按官方口径取
+        usedOfficial: numOrNull(raw.todayUsedOfficial) || 0,
+        usedEquiv: numOrNull(raw.todayUsedEquiv) || 0,
         turns: numOrNull(raw.todayTurns) || 0,
         tokens: numOrNull(raw.todayTokens) || 0,
         byModel: (raw.todayByModel && typeof raw.todayByModel === 'object') ? raw.todayByModel : {},
@@ -910,6 +969,10 @@ export function apply(ctx) {
       out.turns = old
       writeJson(STATE_FILE, out)
     }
+    // 历史 daily 行的官方/等价拆分回填（4.32.9）：4.32.6 之前归档的行只有总额，
+    // 但 byModel 的键里带 " @路由" 尾巴 —— 据此能一次性把官方金额拆出来，不用猜。
+    // 只在真的补了值的时候写盘，避免每次轮询都落一次 JSON。
+    if (dailyPatched) writeJson(STATE_FILE, out)
     return out
   }
 
@@ -926,19 +989,30 @@ export function apply(ctx) {
     for (const t of (led.turns || [])) {
       const d = dayOfTs(t && t.ts)
       if (!d) continue
-      const cur = out.get(d) || { used: 0, turns: 0, tokens: 0, byModel: {} }
-      cur.used = addMoney(cur.used, Number(t.amount) || 0)
+      const amt = Number(t.amount) || 0
+      const cur = out.get(d) || { used: 0, usedOfficial: 0, turns: 0, tokens: 0, byModel: {} }
+      cur.used = addMoney(cur.used, amt)
+      if (providerTag(t.provider) === '') cur.usedOfficial = addMoney(cur.usedOfficial, amt)
       cur.turns += 1
       cur.tokens += Number(t.tokens) || 0
       const mk = String(t.model || '未知模型')
       const mrow = cur.byModel[mk] || { amount: 0, turns: 0, tokens: 0 }
-      mrow.amount = addMoney(mrow.amount, Number(t.amount) || 0)
+      mrow.amount = addMoney(mrow.amount, amt)
       mrow.turns += 1
       mrow.tokens += Number(t.tokens) || 0
       cur.byModel[mk] = mrow
       out.set(d, cur)
     }
     return out
+  }
+
+  // 统计口径（4.32.5，主人定）：账本里所有「已用 / 合计」只算按官网价真扣余额的钱。
+  // daily 老条目没有 usedOfficial（那些日子全是官方路由，两者相等）就退回 used；
+  // 新归档会同时写 usedOfficial / usedEquiv，第三方金额只留在明细的 ≈ 标记里。
+  function officialUsed(row) {
+    if (!row) return 0
+    const v = numOrNull(row.usedOfficial)
+    return v === null ? (Number(row.used) || 0) : v
   }
 
   // —— 按会话：只统计还在账本里的逐轮明细（90 天 / 500 条以内）。
@@ -951,7 +1025,8 @@ export function apply(ctx) {
       const sid = String(t.sid || '')
       const key = sid || '~unknown'
       const cur = sess.get(key) || { sid, name: '', amount: 0, turns: 0, tokens: 0, lastAt: 0 }
-      cur.amount = addMoney(cur.amount, Number(t.amount) || 0)
+      // 会话金额同样只算官方路由（4.32.5）：第三方那一轮扣的是别家积分，不算进这条会话的花销
+      if (providerTag(t.provider) === '') cur.amount = addMoney(cur.amount, Number(t.amount) || 0)
       cur.turns += 1
       cur.tokens += Number(t.tokens) || 0
       if (t.name) cur.name = String(t.name).slice(0, 60)
@@ -976,7 +1051,7 @@ export function apply(ctx) {
     const fromTurns = turnsByDay(led)
     // 某一天的真源：daily 汇总优先（带跨天归档的 byModel），缺了就用明细聚合兜底
     const dayRow = (d) => (d === today
-      ? { used: led.todayUsed, turns: led.todayTurns, tokens: led.todayTokens }
+      ? { used: led.todayUsed, usedOfficial: led.todayUsedOfficial, turns: led.todayTurns, tokens: led.todayTokens }
       : (daily[d] || fromTurns.get(d) || {}))
     let dates
     if (range === 'today') dates = [today]
@@ -1009,7 +1084,7 @@ export function apply(ctx) {
     for (const d of dates) {
       if (d === today) continue
       const row = dayRow(d)
-      amount = addMoney(amount, Number(row.used) || 0)
+      amount = addMoney(amount, officialUsed(row))
       turns += Number(row.turns) || 0
       tokens += Number(row.tokens) || 0
       const bm = row.byModel && typeof row.byModel === 'object' ? row.byModel : null
@@ -1022,7 +1097,7 @@ export function apply(ctx) {
         add('未分模型（升级前）', Number(row.used) || 0, Number(row.turns) || 0, Number(row.tokens) || 0)
       }
     }
-    amount = addMoney(amount, Number(led.todayUsed) || 0)
+    amount = addMoney(amount, officialUsed({ used: led.todayUsed, usedOfficial: led.todayUsedOfficial }))
     turns += Number(led.todayTurns) || 0
     let todayTokens = Number(led.todayTokens) || 0
     let tbm = (led.todayByModel && typeof led.todayByModel === 'object') ? led.todayByModel : {}
@@ -1047,14 +1122,28 @@ export function apply(ctx) {
       }
     }
     tokens += todayTokens
+    // 模型条同样只算官方路由（4.32.5）：把今天第三方路由的金额从对应模型里扣掉；
+    // 全第三方的模型（扣完为 0）整个不进条形图 —— 账本不留「别家平台的消费」。
+    const eqByModel = {}
+    for (const t of (led.turns || [])) {
+      if (!t || dayOfTs(t.ts) !== today) continue
+      if (providerTag(t.provider) === '') continue
+      const k = String(t.model || '未知模型')
+      eqByModel[k] = addMoney(eqByModel[k] || 0, Number(t.amount) || 0)
+    }
     const tkeys = Object.keys(tbm)
     if (tkeys.length) {
       for (const k of tkeys) {
+        // 老账本里带 " @路由" 的分组是旧口径留下的，一律不进模型条（4.32.6）
+        if (k.indexOf(' @') >= 0) continue
         const v = tbm[k] || {}
-        add(k, v.amount, v.turns, v.tokens)
+        const eq = eqByModel[k] || 0
+        const officialAmt = eq ? Math.max(0, addMoney(Number(v.amount) || 0, -eq)) : (Number(v.amount) || 0)
+        if (!officialAmt && eq) continue
+        add(k, officialAmt, v.turns, v.tokens)
       }
-    } else if (Number(led.todayUsed)) {
-      add('未分模型', Number(led.todayUsed) || 0, Number(led.todayTurns) || 0, Number(led.todayTokens) || 0)
+    } else if (Number(led.todayUsedOfficial) || Number(led.todayUsed)) {
+      add('未分模型', officialUsed({ used: led.todayUsed, usedOfficial: led.todayUsedOfficial }), Number(led.todayTurns) || 0, Number(led.todayTokens) || 0)
     }
 
     // 逐条明细只来自账本里现存的记录（90 天 / MAX_TURNS 条以内），倒序
@@ -1064,9 +1153,11 @@ export function apply(ctx) {
         ts: Number(t.ts),
         date: dayOfTs(t.ts),
         time: new Date(Number(t.ts) + 8 * 3600 * 1000).toISOString().slice(11, 16),
-        amount: Number(t.amount) || 0,
+        // 第三方路由的金额一律不外传（4.32.6）：老账本里还留着当年折算的钱，也别再拿出来显示
+        amount: providerTag(t.provider) !== '' ? null : (Number(t.amount) || 0),
         tokens: Number(t.tokens) || 0,
         model: String(t.model || ''),
+        provider: String(t.provider || ''),
         turn: Number(t.turn) || 0,
         unpriced: Number(t.unpriced) || 0,
         free: Number(t.free) || 0,
@@ -1090,13 +1181,13 @@ export function apply(ctx) {
       }
       for (const d of Object.keys(daily)) {
         if (d === today) continue
-        put(String(d).slice(0, 7), daily[d].used, daily[d].turns, daily[d].tokens)
+        put(String(d).slice(0, 7), officialUsed(daily[d]), daily[d].turns, daily[d].tokens)
       }
       for (const [d, row] of fromTurns) {
         if (d === today || daily[d]) continue
-        put(String(d).slice(0, 7), row.used, row.turns, row.tokens)
+        put(String(d).slice(0, 7), officialUsed(row), row.turns, row.tokens)
       }
-      put(String(today).slice(0, 7), led.todayUsed, led.todayTurns, led.todayTokens)
+      put(String(today).slice(0, 7), officialUsed({ used: led.todayUsed, usedOfficial: led.todayUsedOfficial }), led.todayTurns, led.todayTokens)
       const base = new Date(today + 'T00:00:00Z')
       const out = []
       for (let i = 5; i >= 0; i -= 1) {
@@ -1120,7 +1211,7 @@ export function apply(ctx) {
       monthTurns: Number(thisMonth.turns) || 0,
       days: dates.map((d) => {
         const row = dayRow(d)
-        return { date: d, used: Number(row.used) || 0, turns: Number(row.turns) || 0 }
+        return { date: d, used: officialUsed(row), turns: Number(row.turns) || 0 }
       }),
       items: items.slice(0, limit),
       itemCount: items.length,
@@ -1173,10 +1264,10 @@ export function apply(ctx) {
       .slice(-6)
       .map((d) => ({
         date: d,
-        used: Number(dailyMap[d] && dailyMap[d].used) || 0,
+        used: officialUsed(dailyMap[d]),
         turns: Number(dailyMap[d] && dailyMap[d].turns) || 0,
       }))
-    history.push({ date: led.date, used: led.todayUsed, turns: Number(led.todayTurns || 0) })
+    history.push({ date: led.date, used: officialUsed({ used: led.todayUsed, usedOfficial: led.todayUsedOfficial }), turns: Number(led.todayTurns || 0) })
 
     const payload = {
       ok: true,
@@ -1188,12 +1279,14 @@ export function apply(ctx) {
       balanceError: bal.ok ? null : String(bal.error || msg('BOTH_FAILED').split('{a}').join('读不到').split('{b}').join('读不到')),
       balanceErrorCode: bal.ok ? null : String(bal.code || 'UNKNOWN'),
       todayUsed: led.todayUsed,
+      todayUsedOfficial: Number(led.todayUsedOfficial) || 0,
+      todayUsedEquiv: Number(led.todayUsedEquiv) || 0,
       todayUsedByBalance: led.todayUsedByBalance,
       todayTurns: Number(led.todayTurns || 0),
       todayUnpriced: Number(led.todayUnpriced || 0),
       history,
       lastTurn: lastTurn && lastTurn.ts
-        ? { amount: lastTurn.amount, unpriced: Number(lastTurn.unpriced) || 0, free: Number(lastTurn.free) || 0, tokens: lastTurn.tokens, model: lastTurn.model, ts: lastTurn.ts }
+        ? { amount: lastTurn.amount, unpriced: Number(lastTurn.unpriced) || 0, free: Number(lastTurn.free) || 0, tokens: lastTurn.tokens, model: lastTurn.model, provider: lastTurn.provider || null, ts: lastTurn.ts }
         : null,
       todayStart: led.startBalance,
       day: led.date,
@@ -1222,7 +1315,20 @@ export function apply(ctx) {
     const rate = Number(raw.config && raw.config.exchangeRate) || 7.2
     const days = []
     for (const d of Object.keys(raw.days).sort()) {
-      const usd = Number(raw.days[d] && raw.days[d].cost)
+      const row = raw.days[d] || {}
+      // 只取 DSH 官方平台的成本（4.32.9）：成本账的 byProviderModel 键是 "provider:model"，
+      // workbuddy / tencent-hub 那些第三方路由也记在里面，但它们扣的不是 DSH 余额，
+      // 拿来跟我们的官方口径对账只会把差额顶大。没有明细的老日才退回整日 cost。
+      const prov = (row.byProviderModel && typeof row.byProviderModel === 'object') ? row.byProviderModel : null
+      let usd = null
+      if (prov && Object.keys(prov).length) {
+        usd = 0
+        for (const k of Object.keys(prov)) {
+          if (String(k).indexOf('deepseek') !== 0) continue
+          usd += Number((prov[k] || {}).cost) || 0
+        }
+      }
+      if (usd === null) usd = Number(row.cost)
       if (!Number.isFinite(usd)) continue
       days.push({ date: d, usd: Math.round(usd * 1e6) / 1e6, cny: Math.round(usd * rate * 1e4) / 1e4 })
     }
@@ -1234,8 +1340,10 @@ export function apply(ctx) {
     if (!cm) return { ok: false, reason: 'no-ledger', at: new Date().toISOString() }
     const led = readLedger()
     const mine = {}
-    for (const d of Object.keys(led.daily || {})) mine[d] = Number(led.daily[d] && led.daily[d].used) || 0
-    mine[led.date] = Number(led.todayUsed) || 0
+    // 对账对手是 DSH 自己的成本账：那边只记官方路由的消费，我方也必须用官方口径（4.32.5），
+    // 否则第三方等价金额会把差额顶成假红。
+    for (const d of Object.keys(led.daily || {})) mine[d] = officialUsed(led.daily[d])
+    mine[led.date] = officialUsed({ used: led.todayUsed, usedOfficial: led.todayUsedOfficial })
     const rows = []
     let dshSum = 0
     let mySum = 0
@@ -1385,6 +1493,7 @@ export function apply(ctx) {
         amount: lastTurn.amount,
         tokens: lastTurn.tokens,
         model: lastTurn.model,
+        provider: lastTurn.provider || null,   // 第三方路由：前端泡泡要说明扣的是别家积分
         ts: lastTurn.ts,
         busy: pruneBusy(),
       })

@@ -68,9 +68,11 @@ Host-side changes need a client restart; frontend-only changes just need `Ctrl+F
   (each switchable), 6-tab panel.
 - Bubble system: click sequence, variants, weighted random, per-line styles, **visual editor**.
 - Click him 5 times within 3 seconds → he flies a lap around the screen (~6 s).
-- Accounting (DSH only): balance with four colour bands, today's spend, average per turn,
-  7-day bar chart, searchable ledger, **per-session breakdown**, **this month**, and a
-  **day-by-day reconcile against the DSH cost ledger**.
+- Accounting (DSH only): balance with four colour bands, today's spend (**counts only money
+  actually deducted from the DSH balance at official prices — third-party platforms are never
+  included**), average per turn, 7-day bar chart, searchable ledger (third-party turns read
+  "unpriced" and carry an `@route` tag), **per-session breakdown**, **this month**, and a
+  **day-by-day reconcile against the DSH cost ledger** (both sides official-only).
 - Peak/off-peak: the `peak` bubble module shows the current state — green off-peak, orange at peak —
   with a live countdown to the next switch (weekdays 9–12 and 14–18 are peak; weekends and statutory
   holidays are off-peak all day).

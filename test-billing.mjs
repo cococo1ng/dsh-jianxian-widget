@@ -99,6 +99,9 @@ console.log('\n[6] 跨天归档进 history')
 const led = readState()
 led.date = '2026-10-24'
 led.todayUsed = 5.5
+// 4.32.5 起归档会带上拆分；一并写成官方 5.5，否则归档口的官方金额是 0（历史按官方口径取）
+led.todayUsedOfficial = 5.5
+led.todayUsedEquiv = 0
 led.todayTurns = 3
 fs.writeFileSync(STATE, JSON.stringify(led, null, 2), 'utf8')
 const after = await getState()
@@ -108,6 +111,22 @@ ok(archived && Math.abs(archived.used - 5.5) < 1e-6, '归档金额 = 5.5', archi
 ok(readState().date !== '2026-10-24', '账本日期已翻到今天', readState().date)
 ok(readState().todayUsed === 0, '新的一天从 0 起算', '实际 ' + readState().todayUsed)
 
+// 历史 daily 行补出官方/等价拆分（4.32.9）：只有总额的老行，按 byModel 键里的 " @路由" 尾巴拆
+const bak9 = readState()
+bak9.daily = bak9.daily || {}
+bak9.daily['2026-10-01'] = {
+  used: 3, turns: 2, tokens: 100,
+  byModel: {
+    'deepseek-flash': { amount: 1, turns: 1, tokens: 50 },
+    'deepseek-v4.1-flash @workbuddy': { amount: 2, turns: 1, tokens: 50 },
+  },
+}
+fs.writeFileSync(STATE, JSON.stringify(bak9))
+await getState()
+const row01 = (readState().daily || {})['2026-10-01'] || {}
+ok(Math.abs((Number(row01.usedOfficial) || 0) - 1) < 1e-6, '老 daily 行补出官方金额', JSON.stringify(row01.usedOfficial))
+ok(Math.abs((Number(row01.usedEquiv) || -1) - 2) < 1e-6, '老 daily 行补出等价金额', JSON.stringify(row01.usedEquiv))
+
 // ---------- 7. 价格表与路由：表外模型不猜价，第三方路由照官方价记 ----------
 console.log('\n[7] 未计价只留给表外模型；第三方路由也记账')
 const P = mod.priceFor
@@ -116,7 +135,7 @@ ok(P('deepseek-v4-flash') === P('deepseek-flash'), '旧名 deepseek-v4-flash 走
 ok(P('deepseek-flash', 'deepseek-account') === P('deepseek-flash'), '官方账号路由照常计价')
 // 2026-11-14 改口径：白名单只用于标注，不再是计价闸门。
 // 挡掉的后果是账本比 DSH 的「总消费」少一截（实测 566.30 vs 624.87，其中 45.11 就在这条上）。
-ok(P('deepseek-flash', 'workbuddy') === P('deepseek-flash'), '第三方路由上的同名模型按同一张价表计价')
+ok(P('deepseek-flash', 'workbuddy') === P('deepseek-flash'), '价表只看模型名，不看路由（第三方不猜价发生在事件处理里）')
 ok(P('deepseek-chat') === null, '表里没有的模型不给价（不猜）')
 
 const usedBefore7 = readState().todayUsed
@@ -131,15 +150,15 @@ const s7 = await getState()
 ok(s7.lastTurn && s7.lastTurn.amount === null, 'state.lastTurn.amount = null（界面显示"未计价"而不是 ¥0.00）', JSON.stringify(s7.lastTurn))
 ok(Number(s7.todayUnpriced) === 1, 'state.todayUnpriced = 1', String(s7.todayUnpriced))
 
-// 第三方路由 + 官方同名模型：现在必须按官方价记账，并且分组名带 @路由
+// 第三方路由（4.32.6）：不知道别家平台的价格 —— 不猜价、不进今日已用，只标成未计价
 const usedBefore7b = readState().todayUsed
 sendMsg(4, { inputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 }, 'deepseek-flash', 'workbuddy')
 endTurn()
 st = readState()
-ok(Math.abs(st.todayUsed - (usedBefore7b + MISS)) < 1e-6, '第三方路由那轮按官方价记了 ' + MISS + ' 元', '今日已用 ' + st.todayUsed)
-ok(Number(st.todayUnpriced) === 1, '未计价仍然只有 qwen-max 那 1 轮', '实际 ' + st.todayUnpriced)
+ok(Math.abs(st.todayUsed - usedBefore7b) < 1e-6, '第三方路由那轮不进今日已用', '今日已用 ' + st.todayUsed)
+ok(Number(st.todayUnpriced) >= 2, '第三方路由那轮记成未计价', '实际 ' + st.todayUnpriced)
 const modelKeys = Object.keys(st.todayByModel || {})
-ok(modelKeys.some((k) => k.indexOf('deepseek-flash @workbuddy') === 0), '按模型分组带上了 @workbuddy', JSON.stringify(modelKeys))
+ok(!modelKeys.some((k) => k.indexOf('@') >= 0), '第三方路由不进模型分组', JSON.stringify(modelKeys))
 
 // ---------- 8. 放假表覆盖年份 ----------
 console.log('\n[8] 放假表覆盖与告警')
@@ -154,6 +173,7 @@ ok(s8.peak && s8.peak.holidayOk === true && s8.peak.holidayThrough === 2026, 'st
 console.log('\n[9] 压缩摘要（compaction/summary）入账')
 const OUT = peakNow ? 8 : 4   // flash 输出价：谷 4 / 峰 8（元/百万）
 const usedBefore9 = readState().todayUsed
+const unpricedBefore9 = Number(readState().todayUnpriced) || 0
 handlers['session/event'](SID, {
   type: 'compaction/summary',
   data: {
@@ -167,7 +187,7 @@ endTurn()
 st = readState()
 const expect9 = usedBefore9 + 0.5 * MISS + 0.1 * OUT
 ok(Math.abs(st.todayUsed - expect9) < 1e-6, '压缩摘要的 token 计进今日已用（' + expect9.toFixed(2) + ' 元）', '实际 ' + st.todayUsed)
-ok(Number(st.todayUnpriced) === 1, '压缩摘要不该被算成未计价', '实际 ' + st.todayUnpriced)
+ok(Number(st.todayUnpriced) === unpricedBefore9, '压缩摘要不该被算成未计价', '实际 ' + st.todayUnpriced + ' vs ' + unpricedBefore9)
 
 // ---------- 10. 模型名归一化：入口前缀 / 快照后缀 / 别名（2026-11-19） ----------
 // 为什么要有：workbuddy 这类入口把 flash 报成 deepseek-v4.1-flash / -1017，
@@ -211,7 +231,16 @@ ok(!!rec && rec.ok === true, '/xjj/reconcile.json 可用', JSON.stringify(rec &&
 ok(!!rec && Math.abs(rec.rate - 7.2) < 1e-9, '汇率取自成本账的 exchangeRate', rec && String(rec.rate))
 const rowToday = rec && (rec.days || []).find((d) => d.date === today)
 ok(!!rowToday && Math.abs(rowToday.dsh - 14.4) < 1e-6, 'DSH 侧按汇率折人民币（2 USD → ¥14.40）', rowToday && String(rowToday.dsh))
-ok(!!rowToday && Math.abs(rowToday.diff - (readState().todayUsed - 14.4)) < 1e-4, '差额 = 剑仙 − DSH', rowToday && String(rowToday.diff))
+// 第三方路由的成本不进对账（4.32.9）：成本账里 workbuddy 那 5 USD 要剔掉，只剩官方 2 USD
+cmLedger.days[today].byProviderModel = {
+  'deepseek-account:deepseek-flash': { cost: 2, calls: 3 },
+  'workbuddy:deepseek-v4.1-flash': { cost: 5, calls: 10 },
+}
+fs.writeFileSync(path.join(cmDir, 'ledger.json'), JSON.stringify(cmLedger, null, 2), 'utf8')
+const recP = await callRecon()
+const rowP = recP && (recP.days || []).find((d) => d.date === today)
+ok(!!rowP && Math.abs(rowP.dsh - 14.4) < 1e-6, 'DSH 侧只算官方路由成本（workbuddy 5 USD 不计）', rowP && String(rowP.dsh))
+ok(!!rowToday && Math.abs(rowToday.diff - ((Number(readState().todayUsedOfficial) || 0) - 14.4)) < 1e-4, '差额 = 剑仙 − DSH（官方口径）', rowToday && String(rowToday.diff))
 // 不删文件（收工闸门把测试里的删除算危险动作）：改成写坏 JSON —— readJson 解析失败就是"没有这本账"
 fs.writeFileSync(path.join(cmDir, 'ledger.json'), '{broken', 'utf8')
 const rec2 = await callRecon()
@@ -242,8 +271,11 @@ const s14 = (u14.bySession || []).find((x) => x.sid === 'S1')
 const fmtDay = (ms) => new Date(Number(ms) + 8 * 3600 * 1000).toISOString().slice(0, 10)
 const todayRows = st.turns.filter((t) => t && fmtDay(t.ts) === st.date)
 const todaySum = todayRows.reduce((s2, t) => s2 + (Number(t.amount) || 0), 0)
+// 4.32.5 口径：会话金额只算官方路由；第三方那几轮不进「按会话」的数字
+const offRows = todayRows.filter((t) => !t.provider || t.provider === 'deepseek-official' || t.provider === 'deepseek-account')
+const todayOffSum = offRows.reduce((s2, t) => s2 + (Number(t.amount) || 0), 0)
 ok(!!s14 && s14.turns === todayRows.length, '按会话轮数 = 今日明细条数', (s14 && s14.turns) + ' vs ' + todayRows.length)
-ok(!!s14 && Math.abs(s14.amount - todaySum) < 1e-6, '按会话金额 = 今日明细合计', (s14 && s14.amount) + ' vs ' + todaySum)
+ok(!!s14 && Math.abs(s14.amount - todayOffSum) < 1e-6, '按会话金额 = 今日官方明细合计', (s14 && s14.amount) + ' vs ' + todayOffSum + '（全量 ' + todaySum + '）')
 ok(!!s14 && s14.name === '写周报', '按会话显示会话名（不是一串 uuid）', JSON.stringify(s14))
 
 // ---------- 15. 本月 / 近 6 个月（4.30.0） ----------
@@ -251,7 +283,81 @@ console.log('\n[15] 本月已用与近 6 个月')
 ok(Array.isArray(u14.months) && u14.months.length === 6, '近 6 个月是连续 6 条', (u14.months || []).map((m) => m.month))
 const todayMonth = String(st.date).slice(0, 7)
 ok(!!u14.months && u14.months[u14.months.length - 1].month === todayMonth, '最后一条是本月', u14.months && u14.months[u14.months.length - 1].month)
-ok(Math.abs(Number(u14.monthUsed) - (Number(st.todayUsed) || 0)) < 1e-6, '本月已用含今天', u14.monthUsed + ' vs ' + st.todayUsed)
+// [6] 那步伪造过跨天，明细合计数和账本计数器不再相等 —— 和计数器比，口径只看「官方那栏」
+const stOff = Number(st.todayUsedOfficial) || 0
+ok(Math.abs(Number(u14.monthUsed) - stOff) < 1e-6, '本月已用含今天（官方口径）', u14.monthUsed + ' vs ' + stOff)
+ok(!(Number(st.todayUsedEquiv) > 0) || Number(u14.monthUsed) < (Number(st.todayUsed) || 0) - 1e-9, '本月已用不含第三方等价', 'month=' + u14.monthUsed + ' total=' + st.todayUsed)
+
+// ---------- 16. 第三方路由不猜价（4.32.6，主人定） ----------
+// 口径：只知道 DSH 官网的价格。走第三方平台（workbuddy / qoder …）的那一轮，
+// 我们手里没有任何别家价表 —— 只记 token，金额留空标「未计价」，不进任何「已用 / 合计」。
+console.log('\n[16] 第三方路由不猜价（未计价）')
+await getState()
+const base16 = readState()
+const baseTotal = Number(base16.todayUsed) || 0
+const baseOff = Number(base16.todayUsedOfficial) || 0
+const baseEq = Number(base16.todayUsedEquiv) || 0
+
+sendMsg(90, { inputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 }, 'deepseek-v4-flash', 'workbuddy')
+endTurn()
+const st16a = await getState()
+ok(!!st16a.lastTurn && st16a.lastTurn.provider === 'workbuddy', 'state.json lastTurn 带 provider', JSON.stringify(st16a.lastTurn && st16a.lastTurn.provider))
+ok(!!st16a.lastTurn && st16a.lastTurn.amount === null, '第三方路由那笔不给金额', String(st16a.lastTurn && st16a.lastTurn.amount))
+ok(!!st16a.lastTurn && Number(st16a.lastTurn.unpriced) > 0, '第三方路由那笔记成未计价', String(st16a.lastTurn && st16a.lastTurn.unpriced))
+st = readState()
+ok(Math.abs((Number(st.todayUsed) || 0) - baseTotal) < 1e-6, '第三方那笔不进今日已用', st.todayUsed + ' vs ' + baseTotal)
+ok(Math.abs((Number(st.todayUsedOfficial) || 0) - baseOff) < 1e-6, '官方那栏不涨', String(st.todayUsedOfficial))
+ok(Math.abs((Number(st.todayUsedEquiv) || 0) - baseEq) < 1e-6, '不再写等价金额', String(st.todayUsedEquiv))
+const rowWb = (st.turns || []).filter((t) => t && t.provider === 'workbuddy').pop()
+ok(!!rowWb && !Number(rowWb.amount), '明细里第三方那笔金额为 0', JSON.stringify(rowWb && rowWb.amount))
+
+let u16 = null
+await routes['/xjj/usage.json']({ url: '/xjj/usage.json?range=today', method: 'GET' }, { writeHead() {}, end: (b) => { u16 = JSON.parse(b) } })
+const items16 = (u16 && u16.items) || []
+const itWb = items16.find((t) => t.provider === 'workbuddy')
+ok(!!itWb, 'usage.json items 带 provider=workbuddy', JSON.stringify(items16.slice(0, 3).map((t) => t.provider)))
+ok(!!itWb && itWb.amount === null, 'usage 明细里第三方金额是 null（前端显示未计价）', itWb && String(itWb.amount))
+ok(!((u16 && u16.byModel) || []).some((m) => String(m.model || '').indexOf('@') >= 0), '模型条里不出现第三方路由模型', JSON.stringify(((u16 && u16.byModel) || []).map((m) => m.model)))
+
+// 官方路由：照常计价，进官方那栏
+sendMsg(91, { inputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 }, 'deepseek-v4-flash', 'deepseek-official')
+endTurn()
+const cost91 = (await getState()).lastTurn.amount
+st = readState()
+ok(Math.abs((Number(st.todayUsedOfficial) || 0) - (baseOff + cost91)) < 1e-6, '官方那笔进 todayUsedOfficial', st.todayUsedOfficial + ' vs ' + (baseOff + cost91))
+ok(Math.abs((Number(st.todayUsed) || 0) - (Number(st.todayUsedOfficial) || 0)) < 1e-6, '今日已用 = 官方金额（不再有第二栏）', st.todayUsed + ' vs ' + st.todayUsedOfficial)
+
+// 近 7 天柱状图 & 账本今日合计（4.32.5/4.32.6）：都只含官方金额
+const stHist = await getState()
+const lastHist = (stHist.history || [])[stHist.history.length - 1] || {}
+ok(Math.abs((Number(lastHist.used) || 0) - (Number(stHist.todayUsedOfficial) || 0)) < 1e-6,
+  '近 7 天柱状图今日只含官方金额', lastHist.used + ' vs ' + stHist.todayUsedOfficial)
+let uTot = null
+await routes['/xjj/usage.json']({ url: '/xjj/usage.json?range=today', method: 'GET' }, { writeHead() {}, end: (b) => { uTot = JSON.parse(b) } })
+ok(!!uTot && Math.abs((Number(uTot.totals && uTot.totals.amount) || 0) - (Number(stHist.todayUsedOfficial) || 0)) < 1e-6,
+  '账本今日合计只含官方金额', (uTot && uTot.totals && uTot.totals.amount) + ' vs ' + stHist.todayUsedOfficial)
+
+// 老账本回退：没有拆分字段时按今天明细 provider 倒推（历史里若留有旧折算值，也不再进统计）
+const bak16 = readState()
+delete bak16.todayUsedOfficial
+delete bak16.todayUsedEquiv
+fs.writeFileSync(STATE, JSON.stringify(bak16))
+const st16c = await getState()
+const turnsToday = (bak16.turns || []).filter((t) => fmtDay(t.ts) === bak16.date)
+const sumWb = turnsToday.filter((t) => t.provider === 'workbuddy').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+const sumAll = turnsToday.reduce((s, t) => s + (Number(t.amount) || 0), 0)
+ok(Math.abs((Number(st16c.todayUsedEquiv) || 0) - sumWb) < 1e-6, '老账本按今天明细倒推 equiv（第三方现在是 0）', st16c.todayUsedEquiv + ' vs ' + sumWb)
+ok(Math.abs((Number(st16c.todayUsedOfficial) || 0) - (sumAll - sumWb)) < 1e-6, '老账本倒推 official = 今天明细合计 − 第三方（旧账不掺进来）', st16c.todayUsedOfficial + ' vs ' + (sumAll - sumWb))
+
+// 脏拆分自愈（4.32.1）：两栏非空但合计对不上 todayUsed（早期未按天过滤的倒推写死的污染值），必须重推
+const bak16d = readState()
+bak16d.todayUsedOfficial = 81.28
+bak16d.todayUsedEquiv = 34.95
+fs.writeFileSync(STATE, JSON.stringify(bak16d))
+const st16d = await getState()
+ok(Math.abs((Number(st16d.todayUsedEquiv) || 0) - sumWb) < 1e-6, '脏拆分字段被重推：equiv 回到今天第三方明细合计', st16d.todayUsedEquiv + ' vs ' + sumWb)
+ok(Math.abs((Number(st16d.todayUsedOfficial) || 0) - (sumAll - sumWb)) < 1e-6, '脏拆分字段被重推：official 同步纠正', st16d.todayUsedOfficial + ' vs ' + (sumAll - sumWb))
+ok(Math.abs((Number(st16d.todayUsedOfficial) || 0) + (Number(st16d.todayUsedEquiv) || 0) - sumAll) < 1e-6, '自愈后两栏合计 = 今天明细合计', st16d.todayUsedOfficial + '+' + st16d.todayUsedEquiv + ' vs ' + sumAll)
 
 console.log('\n' + (fails ? '结果：' + fails + ' 项失败' : '结果：全部通过'))
 process.exit(fails ? 1 : 0)

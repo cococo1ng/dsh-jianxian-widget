@@ -375,6 +375,13 @@
   "本月已用 {v} · {n} 轮": "This month {v} · {n} turns",
   "按会话": "By session",
   "未归属": "unattributed",
+  "· 扣 DSH 余额": "· DSH balance spent",
+  "官方路由，真扣钱": "official route — a real deduction",
+  "· 第三方等价": "· Third-party equivalent",
+  "第三方路由，不计 DSH 余额": "third-party route, no DSH balance charge",
+  "按官方价折算，扣的是别家积分": "priced at official rates; what it spends is another platform's credits",
+  "耗的是{p}的积分，不扣 DSH 余额": "Spends {p} credits — not your DSH balance",
+  "耗{p}积分，不扣余额": "spends {p} credits, not your balance",
   "交流群二维码": "Community group QR code",
   "QQ 扫一扫，加插件交流群": "Scan on QQ to join the plugin group",
   "群号 1136802758": "Group 1136802758"
