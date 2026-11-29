@@ -53,16 +53,17 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > - **GitHub**：main `3ec38e9`、tag **v4.32.10** 已推；`ci`（main 与 tag 两次）**success**。
 > - **GitHub Release**：`v4.32.10` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.10.tgz`（5.14 MB）
 >   与 `xjj.user.js`（6.37 MB）；说明取自 CHANGELOG 最新一节。
-> - **SkillHub**：`qingyun-jianxian` 已提交更新到 **Skill 1.4.3**（对应插件 4.32.10），
->   dashboard 卡片状态「安全审核中」—— 过审前详情页仍显示 v1.4.2，属正常。
+> - **SkillHub**：`qingyun-jianxian` **Skill 1.4.3 已过审并发布**，线上详情页与 dashboard 卡片都显示 `V 1.4.3`。
 > - **npm**：`dsh-jianxian-widget@4.32.10` 已发，`latest` 已切到 4.32.10（01:06 UTC+8 生效）。
 >   走的是 **granular access token（勾了 Bypass 2FA + Read and write + All packages + 7 天）**，
 >   发完立刻 `npm token delete` 删掉；tgz shasum `6f38ae3b…` 与 `release/` 里那份一致。
 >   发布前踩到的坑：账号 `tfa.mode=auth-and-writes`，所以**网页登录 token 发不出去**（403 要求 OTP 或 bypass token）；
 >   `POST /-/npm/v1/tokens` 建 token 必须带**密码**，所以只能在网页 `tokens/new` 建。
-> - **下一步建议**：bypass-2FA token 从 2027-01 起被 npm 回收（页面原话：
->   "This token will be revoked in January 2027 because it allows direct publishing without 2FA"），
->   常态化发布应改配 **Trusted Publisher**（OIDC，CI 里打 tag 自动发，仓库不放 token）。
+> - **下一版怎么发（主人 2026-11-30 定）**：**不用 Trusted Publisher / OTP 那套**，
+>   每次发版临时建一颗 **7 天 granular token**（Read and write + All packages + Bypass 2FA）→
+>   临时 npmrc 发布 → `npm token delete` 立刻删。建 token 只能在网页 `tokens/new`（接口要密码），
+>   可用 ego-browser 走完表单，密码确认那一步人工点一下。
+>   页面提示 bypass-2FA token 2027-01 起会被 npm 回收，到期前再议。
 > - **deepseek.stream 插件市场**：本轮没发（只发了 GitHub / npm / SkillHub）；
 >   要发跑 `scripts/ego/deepseek-plugin.mjs`（zip 已在 `_publish/`）。
 > - **清理已做**：本轮建的 `xjj-publish-43210`（bypass token）已 `npm token delete` 删掉，
