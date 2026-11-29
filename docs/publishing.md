@@ -48,14 +48,19 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > 图标不是装饰：`plugin/icon.png`（512×512）就是插件在客户端、市场列表、Skill 详情页的脸。
 > 每上传一次带图标的版本，都得在图标区确认显示的是剑仙立绘（不是紫色方块、不是旧版图）。
 >
-> **当前状态（2026-11-30 00:35 · v4.32.10 已备好，还没推）**
+> **当前状态（2026-11-30 00:55 · v4.32.10 已发 GitHub + SkillHub，npm 仍卡 2FA）**
 >
-> - **v4.32.10（本地）**：四个 bug 修复（队列最后一项 / 飞行中落地 / 未计价搜索崩 / refresh 单飞），
->   版本号与中英 CHANGELOG 已对齐，`npm test` 全绿 + 新增 `npm run test:web` 真浏览器两条。
->   **尚未 commit / push / tag**，也没动 GitHub Release —— 这一步等确认后再走。
-> - **上一轮 v4.32.9**：main `ebe353e`、tag **v4.32.9** 已推；`ci`（main 与 tag 两次）**success**。
-> - **GitHub Release**：`v4.32.9` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.9.tgz`（4.90 MB）
->   与 `xjj.user.js`（6.08 MB）；说明取自 CHANGELOG 最新一节。**这是 npm 走不通时的正式分发口**。
+> - **GitHub**：main `3ec38e9`、tag **v4.32.10** 已推；`ci`（main 与 tag 两次）**success**。
+> - **GitHub Release**：`v4.32.10` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.10.tgz`（5.14 MB）
+>   与 `xjj.user.js`（6.37 MB）；说明取自 CHANGELOG 最新一节。**这是 npm 走不通时的正式分发口**。
+> - **SkillHub**：`qingyun-jianxian` 已提交更新到 **Skill 1.4.3**（对应插件 4.32.10），
+>   dashboard 卡片状态「安全审核中」—— 过审前详情页仍显示 v1.4.2，属正常。
+> - **npm 仍停在 4.31.2**：本机 `npm publish ./plugin` 直接 `ENEEDAUTH`（这台机器没有 npm 登录态）；
+>   CI 的 `publish to npm`（OIDC Trusted Publishing + `--provenance`）同样 `ENEEDAUTH`
+>   —— 说明 npm 侧 Trusted Publisher 没配上，而这步要账号先开 2FA 才能进设置页。
+>   **只能人工**：开 2FA → 配 Trusted Publisher（或建 bypass token）→ 重跑 workflow 或本机发布。
+> - **deepseek.stream 插件市场**：本轮没发（只发了 GitHub / npm / SkillHub）；
+>   要发跑 `scripts/ego/deepseek-plugin.mjs`（zip 已在 `_publish/`）。
 > - **npm 仍停在 4.31.2**：`publish-to-npm` workflow 第 10 步 `npm publish ./plugin --provenance` 失败；
 >   本机用 granular token（勾了 Bypass 2FA + Read and write + All packages + 7 天）直发也失败：
 >   `403 Two-factor authentication or granular access token with bypass 2fa enabled is required to publish packages`。
