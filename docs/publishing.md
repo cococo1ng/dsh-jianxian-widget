@@ -48,7 +48,30 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > 图标不是装饰：`plugin/icon.png`（512×512）就是插件在客户端、市场列表、Skill 详情页的脸。
 > 每上传一次带图标的版本，都得在图标区确认显示的是剑仙立绘（不是紫色方块、不是旧版图）。
 >
-> **当前状态（2026-11-30 01:10 · v4.32.10 三个口都发了）**
+> **当前状态（2026-12-01 23:5x · v4.32.11 三个口都发了）**
+>
+> - **GitHub**：main `4d5df79`、tag **v4.32.11** 已推；`ci`（main 与 tag 两次）**success**；
+>   `publish to npm` workflow 照旧 **failure**（trusted publisher 没配，OIDC 走不通 —— 已知坑，别重试）。
+> - **GitHub Release**：`v4.32.11` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.11.tgz`（4.9 MB）、
+>   `xjj.user.js`（6.08 MB）、`SHA256SUMS.txt`；说明取自 CHANGELOG 最新一节。
+>   tgz 本地 shasum `722b2bfa…`，npm 侧 repack 后 shasum `a9ff4e07…`（两份本来就不同，别拿它对账）。
+> - **SkillHub**：`qingyun-jianxian` **Skill 1.4.4 已提交 →「安全审核中」**，dashboard 卡片显示 `V 1.4.4`；
+>   图标仍是「自定义 + 剑仙立绘」（`iconCount: 4`）。
+> - **npm**：`dsh-jianxian-widget@4.32.11` 已 `publish`（+4.32.11，11 文件 5.1 MB），
+>   `dist-tags.latest` 按老规矩要 4–6 分钟才翻。
+> - **granular token 建法（2026-12-01 实测，ego 浏览器全程自动）**：
+>   `tokens/granular-access-tokens/new` → 名字必须用**真实输入**（`page.fill('input[name=tokenName]')`；
+>   直接改 `value` 会被 React 受控组件丢掉，报 `Token name cannot be empty`）→ Read and write
+>   （`#create-gat_packagesAndScopesPermission_Read-and-write`）→ **包范围必须勾 `#packagesAll`**
+>   （不勾报 `You must select at least one package or scope`）→ 过期是 **combobox 不是 `<select>`**：
+>   点开 `#create-gat_expiration_days_combobox` 再点 `li` 里的 `7 days` → Bypass 2FA `#create-gat_bypass2FA`
+>   → `Generate token` → 页面只显示一次 `npm_…`，脚本抓下来写临时文件，**不打印明文**。
+> - **吊销只能走网页**：`DELETE /-/npm/v1/tokens/token/<key>` 带这颗 token 会 **403**（token 管理接口不给
+>   bypass 2FA 的 token 用）。网页 `tokens` 页勾行 → `Delete Selected Tokens` → 出现「deleted 1 token」即成功，
+>   列表回到 `Rows 1 to 0 of 0`。本次 `xjj-publish-43211` 已删。
+> - **顺手清掉**：`~/.npmrc` 里那颗 401 死 token（`npm_pw…X9xM`）已删除，只留 prefix/cache/registry 三行。
+>
+> **历史状态（2026-11-30 01:10 · v4.32.10 三个口都发了）**
 >
 > - **GitHub**：main `3ec38e9`、tag **v4.32.10** 已推；`ci`（main 与 tag 两次）**success**。
 > - **GitHub Release**：`v4.32.10` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.10.tgz`（5.14 MB）
