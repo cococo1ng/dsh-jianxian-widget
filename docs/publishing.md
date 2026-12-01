@@ -55,7 +55,7 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 > - **GitHub Release**：`v4.32.11` 已发布（Latest），挂 `dsh-jianxian-widget-4.32.11.tgz`（4.9 MB）、
 >   `xjj.user.js`（6.08 MB）、`SHA256SUMS.txt`；说明取自 CHANGELOG 最新一节。
 >   tgz 本地 shasum `722b2bfa…`，npm 侧 repack 后 shasum `a9ff4e07…`（两份本来就不同，别拿它对账）。
-> - **SkillHub**：`qingyun-jianxian` **Skill 1.4.4 已提交 →「安全审核中」**，dashboard 卡片显示 `V 1.4.4`；
+> - **SkillHub**：`qingyun-jianxian` **Skill 1.4.4 已过审并发布**（00:10 前后复核：卡片 `V 1.4.4` +「已发布」，126 下载）；
 >   图标仍是「自定义 + 剑仙立绘」（`iconCount: 4`）。
 > - **npm**：`dsh-jianxian-widget@4.32.11` 已 `publish`（11 文件 6.6 MB 解包），
 >   `dist-tags.latest` **00:06（+8）已翻到 4.32.11**，tarball 200，`dist.shasum a9ff4e07…` —— 从 publish 到
