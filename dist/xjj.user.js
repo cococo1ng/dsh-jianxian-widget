@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         青云剑仙 · Azure Cloud Sword Immortal
 // @namespace    xjj-widget
-// @version      4.32.10
+// @version      4.32.11
 // @description  网页右下角的青云剑仙：白发墨金的大师兄，23 姿态 + 24 帧剑舞 + 14 件法宝 + 10 路音效，会催你喝水、劝你早睡、闲了剑舞御剑。全部素材内联，不联网、不上报、不占 token。
 // @author       Azure Cloud Sword Immortal
 // @match        *://*/*
@@ -39,12 +39,12 @@
  * 数据落点：localStorage（配置、微量账本），不联网、不上报。
  * 余额 / 账本 / 提问提醒在网页版里没有数据源 —— 状态里如实留空，界面显示「—」。
  *
- * 由 build.py 注入 4.32.10 后拼进 dist/xjj.user.js；DSH 版不使用本文件。
+ * 由 build.py 注入 4.32.11 后拼进 dist/xjj.user.js；DSH 版不使用本文件。
  */
 window.__XJJ_HOST__ = (function () {
   'use strict'
 
-  var VERSION = '4.32.10'
+  var VERSION = '4.32.11'
   var KEY_CFG = 'xjj.cfg.v1'
   var KEY_STATE = 'xjj.state.v1'
 
@@ -1823,15 +1823,18 @@ window.__XJJ_HOST__ = (function () {
       React.useEffect(() => {
         const id = setInterval(() => {
           if (flyingRef.current) return;   // 飞着呢，别让它打盹
-          const idleMin = (Date.now() - lastActive.current) / 60000;
-      if (idleMin > 3 && seq < 0 && !special && pose !== 'doze') { setPose('doze'); return; }
-      if (Date.now() - lastActive.current > 60000 && seq < 0 && !special) {
-            const h = beijingHour();
-            setPose(h >= 23 || h < 6 ? 'sleep' : 'doze');
-          }
+          const idleMs = Date.now() - lastActive.current;
+          if (idleMs < 60000 || seq >= 0 || special) return;
+          const h = beijingHour();
+          const target = h >= 23 || h < 6 ? 'sleep' : 'doze';
+          // 已经在目标姿态就不重设，避免每 5 秒无谓 setState；深夜 sleep 也不能被 doze 覆盖
+          if (pose === target) return;
+          // 深夜已在 sleep，即使 idleMin>3 也不要回落成 doze
+          if (target === 'doze' && pose === 'sleep') return;
+          setPose(target);
         }, 5000);
         return () => clearInterval(id);
-      }, [seq, special]);
+      }, [seq, special, pose]);
 
       // 峰谷倒计时
       React.useEffect(() => {
@@ -1998,7 +2001,7 @@ window.__XJJ_HOST__ = (function () {
           showSpecial(lines, 6000, pose);
         }, everyMs);
         return () => clearInterval(id);
-      }, [cfg.chatter, cfg.idle, showSpecial, playSfx]);
+      }, [cfg.chatter, cfg.idle, showSpecial, playSfx, isLight]);
 
 
       const wake = React.useCallback(() => {
@@ -3070,7 +3073,7 @@ window.__XJJ_HOST__ = (function () {
             showSpecial([{ style: { fontSize: 11.5 }, modules: [{ type: 'text', text: __xjjT('路径已复制：') + p }] }], 6000);
           })),
           Row(__xjjT('自检'), Btn(__xjjT('产物 / 构建'), () => { setMenuOpen(false); showAbout(); })),
-          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.10')),
+          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.11')),
         ];
       })();
 
@@ -3429,7 +3432,7 @@ window.__XJJ_HOST__ = (function () {
             h('span', null, __xjjT('青云剑仙')),
             h('button', { className: 'xjj-mini', onClick: () => setAboutOpen(false) }, __xjjT('关闭'))),
           h('div', { className: 'xjj-ed-body xjj-ab-body' },
-            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.10'),
+            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.11'),
             h('p', { className: 'xjj-ab-lead' }, __xjjT('常驻屏幕右下角：盯余额、记消耗，也会催你早点睡')),
             h('div', { className: 'xjj-ab-sec' }, __xjjT('<能做什么>')),
             h('div', { className: 'xjj-ab-row' },

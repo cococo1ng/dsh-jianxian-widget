@@ -723,11 +723,13 @@ export function apply(ctx) {
       if (provider) agg.provider = provider
       // 第三方路由（workbuddy / qoder …）的价格我们不知道 —— 一律不猜价（4.32.6，主人定）：
       // 只记 token，金额留空，账本里标「未计价」。拿官方价折算出来的 ≈ 金额是编的，不能当账。
-      if (providerTag(provider) !== '') { agg.unpriced = (agg.unpriced || 0) + 1; return }
+      // 注：unpriced/free 是「这一轮是否未计价/免费」的 0/1 标记，不是按事件累加 —— 一轮里
+      // 多条流式 usage 会多次触发这里，用 +1 会把计数虚高成 N。
+      if (providerTag(provider) !== '') { agg.unpriced = 1; return }
       // 价表里没有的模型：只记 token，不猜钱。账本里这一轮标成"未计价"
-      if (!price) { agg.unpriced = (agg.unpriced || 0) + 1; return }
+      if (!price) { agg.unpriced = 1; return }
       // 免费额度：钱是 0，但要留个记号，明细里才不会看起来像"记漏了"
-      if (price.free) agg.free = (agg.free || 0) + 1
+      if (price.free) agg.free = 1
       // 缓存写入按「未命中输入」价计（DeepSeek 口径）；命中单独按 hit 价
       const cost = (cached / 1e6) * price.hit[off]
         + ((input + cacheWrite) / 1e6) * price.miss[off]

@@ -1431,15 +1431,18 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         const id = setInterval(() => {
           if (flyingRef.current) return;   // 飞着呢，别让它打盹
-          const idleMin = (Date.now() - lastActive.current) / 60000;
-      if (idleMin > 3 && seq < 0 && !special && pose !== 'doze') { setPose('doze'); return; }
-      if (Date.now() - lastActive.current > 60000 && seq < 0 && !special) {
-            const h = beijingHour();
-            setPose(h >= 23 || h < 6 ? 'sleep' : 'doze');
-          }
+          const idleMs = Date.now() - lastActive.current;
+          if (idleMs < 60000 || seq >= 0 || special) return;
+          const h = beijingHour();
+          const target = h >= 23 || h < 6 ? 'sleep' : 'doze';
+          // 已经在目标姿态就不重设，避免每 5 秒无谓 setState；深夜 sleep 也不能被 doze 覆盖
+          if (pose === target) return;
+          // 深夜已在 sleep，即使 idleMin>3 也不要回落成 doze
+          if (target === 'doze' && pose === 'sleep') return;
+          setPose(target);
         }, 5000);
         return () => clearInterval(id);
-      }, [seq, special]);
+      }, [seq, special, pose]);
 
       // 峰谷倒计时
       React.useEffect(() => {
@@ -1606,7 +1609,7 @@ window.__ModuleLoader__.load({
           showSpecial(lines, 6000, pose);
         }, everyMs);
         return () => clearInterval(id);
-      }, [cfg.chatter, cfg.idle, showSpecial, playSfx]);
+      }, [cfg.chatter, cfg.idle, showSpecial, playSfx, isLight]);
 
 
       const wake = React.useCallback(() => {

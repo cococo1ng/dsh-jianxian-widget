@@ -1453,15 +1453,18 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         const id = setInterval(() => {
           if (flyingRef.current) return;   // 飞着呢，别让它打盹
-          const idleMin = (Date.now() - lastActive.current) / 60000;
-      if (idleMin > 3 && seq < 0 && !special && pose !== 'doze') { setPose('doze'); return; }
-      if (Date.now() - lastActive.current > 60000 && seq < 0 && !special) {
-            const h = beijingHour();
-            setPose(h >= 23 || h < 6 ? 'sleep' : 'doze');
-          }
+          const idleMs = Date.now() - lastActive.current;
+          if (idleMs < 60000 || seq >= 0 || special) return;
+          const h = beijingHour();
+          const target = h >= 23 || h < 6 ? 'sleep' : 'doze';
+          // 已经在目标姿态就不重设，避免每 5 秒无谓 setState；深夜 sleep 也不能被 doze 覆盖
+          if (pose === target) return;
+          // 深夜已在 sleep，即使 idleMin>3 也不要回落成 doze
+          if (target === 'doze' && pose === 'sleep') return;
+          setPose(target);
         }, 5000);
         return () => clearInterval(id);
-      }, [seq, special]);
+      }, [seq, special, pose]);
 
       // 峰谷倒计时
       React.useEffect(() => {
@@ -1628,7 +1631,7 @@ window.__ModuleLoader__.load({
           showSpecial(lines, 6000, pose);
         }, everyMs);
         return () => clearInterval(id);
-      }, [cfg.chatter, cfg.idle, showSpecial, playSfx]);
+      }, [cfg.chatter, cfg.idle, showSpecial, playSfx, isLight]);
 
 
       const wake = React.useCallback(() => {
@@ -2700,7 +2703,7 @@ window.__ModuleLoader__.load({
             showSpecial([{ style: { fontSize: 11.5 }, modules: [{ type: 'text', text: __xjjT('路径已复制：') + p }] }], 6000);
           })),
           Row(__xjjT('自检'), Btn(__xjjT('产物 / 构建'), () => { setMenuOpen(false); showAbout(); })),
-          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.10')),
+          Row(__xjjT('版本'), h('b', { className: 'xjj-val', style: { color: 'var(--xjj-text-strong)' } }, 'v4.32.11')),
         ];
       })();
 
@@ -3059,7 +3062,7 @@ window.__ModuleLoader__.load({
             h('span', null, __xjjT('青云剑仙')),
             h('button', { className: 'xjj-mini', onClick: () => setAboutOpen(false) }, __xjjT('关闭'))),
           h('div', { className: 'xjj-ed-body xjj-ab-body' },
-            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.10'),
+            h('div', { className: 'xjj-ab-sub' }, __xjjT('黑衣与白衣双衣装 · 中英双语 · DSH 桌面挂件'), ' · v4.32.11'),
             h('p', { className: 'xjj-ab-lead' }, __xjjT('常驻屏幕右下角：盯余额、记消耗，也会催你早点睡')),
             h('div', { className: 'xjj-ab-sec' }, __xjjT('<能做什么>')),
             h('div', { className: 'xjj-ab-row' },

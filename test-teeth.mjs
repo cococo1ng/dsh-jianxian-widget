@@ -88,8 +88,10 @@ const MUTANTS = [
     id: 'M19 第三方路由又按官方价记账',
     file: 'plugin/index.js',
     guard: 'test-billing.mjs',
-    find: "if (providerTag(provider) !== '') { agg.unpriced = (agg.unpriced || 0) + 1; return }",
-    replace: "if (false) { agg.unpriced = (agg.unpriced || 0) + 1; return }",
+    // 2026-12-01：unpriced 从「按事件 +1」改成 0/1 标记（4.32.11），锚点跟着换；
+    // 守的意思没变：**第三方路由那轮不许按官方价记账**。
+    find: "if (providerTag(provider) !== '') { agg.unpriced = 1; return }",
+    replace: "if (false) { agg.unpriced = 1; return }",
     expect: '第三方路由那轮不进今日已用',
   },
   {

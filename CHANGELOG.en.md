@@ -3,6 +3,24 @@
 User-visible changes. Versions follow [SemVer](https://semver.org/).
 Versions before 4.19.2 are documented in the Chinese [CHANGELOG.md](CHANGELOG.md).
 
+## 4.32.11 · 2026-12-01 · Bedtime doze-overridden, chatter text stuck on the old theme, unpriced counter inflated
+
+- **Still dozing past 23:00 instead of going to bed (client idle timer)**: the old logic was
+  "3 minutes idle → unconditionally `setPose('doze')`", and that branch ran *before* the night check,
+  so between 23:00 and 06:00 the pose that should be `sleep` was forced back to `doze` — asleep, then yanked
+  awake. Worse, the effect deps were only `[seq, special]`, so the closure's `pose` was frozen at the mount
+  frame and no "already in the target pose" check could ever work. Now there is a single 60 s gate: the target
+  pose is computed from Beijing time, an already-correct pose returns early (no pointless `setState` every
+  5 s), a `sleep` at night is never demoted to `doze`, and `pose` is in the deps.
+- **Chatter bubbles kept the previous theme's colors (client chatter timer)**: `[cfg.chatter, cfg.idle,
+  showSpecial, playSfx]` was missing `isLight`, so after switching to the light panel the closure still used
+  the dark palette and printed warm-white text (1.35:1 on a cream bubble — effectively invisible). With
+  `isLight` added, a theme switch repaints the next line correctly.
+- **"Unpriced / free" counters inflated (host billing aggregation)**: `agg.unpriced = (agg.unpriced || 0) + 1`
+  accumulated per event, but streaming usage fires several times inside one turn, so a single turn counted as N.
+  The list showed one row while the header said "N unpriced turns". These are now 0/1 flags
+  (`agg.unpriced = 1` / `agg.free = 1`) — which is what the fields always meant.
+
 ## 4.32.10 · 2026-11-30 · Four bugs you only find by clicking: last queue item, no landing mid-flight, search crashing on "unpriced", refresh stampede
 
 - **The last queue item was never shown**: `advance()` collapsed on `next > len - 1`, so an n-item queue
