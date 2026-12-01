@@ -57,8 +57,11 @@ ego-browser nodejs -e "await import('file:///<repo>/scripts/ego/skillhub-skill.m
 >   tgz 本地 shasum `722b2bfa…`，npm 侧 repack 后 shasum `a9ff4e07…`（两份本来就不同，别拿它对账）。
 > - **SkillHub**：`qingyun-jianxian` **Skill 1.4.4 已提交 →「安全审核中」**，dashboard 卡片显示 `V 1.4.4`；
 >   图标仍是「自定义 + 剑仙立绘」（`iconCount: 4`）。
-> - **npm**：`dsh-jianxian-widget@4.32.11` 已 `publish`（+4.32.11，11 文件 5.1 MB），
->   `dist-tags.latest` 按老规矩要 4–6 分钟才翻。
+> - **npm**：`dsh-jianxian-widget@4.32.11` 已 `publish`（11 文件 6.6 MB 解包），
+>   `dist-tags.latest` **00:06（+8）已翻到 4.32.11**，tarball 200，`dist.shasum a9ff4e07…` —— 从 publish 到
+>   翻版本实测约 **4 分半**（00:01:38 publish → 00:06:21 读到），和文档里 4–6 分钟的口径一致。
+>   注意本地 `release/SHA256SUMS.txt` 里的 `722b2bfa…` 是 `npm pack` 的 tgz，npm 侧 repack 后 shasum 必然不同，
+>   **别拿两个数对账**。
 > - **granular token 建法（2026-12-01 实测，ego 浏览器全程自动）**：
 >   `tokens/granular-access-tokens/new` → 名字必须用**真实输入**（`page.fill('input[name=tokenName]')`；
 >   直接改 `value` 会被 React 受控组件丢掉，报 `Token name cannot be empty`）→ Read and write
